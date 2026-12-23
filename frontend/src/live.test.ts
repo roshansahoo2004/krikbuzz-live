@@ -113,6 +113,30 @@ function setup() {
     latest: () => Socket.active.at(-1)!,
   };
 }
+it("invalidates windows and standings independently without advancing the ball cursor", async () => {
+  const f = setup();
+  const stop = f.start();
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = f.latest();
+  socket.onopen();
+  const version = f.view().boardVersion!;
+  socket.onmessage({
+    data: JSON.stringify({ type: "prediction_window", matchId: "demo" }),
+  });
+  expect(f.view().windowVersion).toBe(2);
+  expect(f.view().boardVersion).toBe(version);
+  socket.onmessage({
+    data: JSON.stringify({ type: "leaderboard_updated", matchId: "demo" }),
+  });
+  expect(f.view().boardVersion).toBe(version + 1);
+  expect(f.view().game!.seq).toBe(40);
+  socket.onclose();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(f.latest().url.searchParams.get("since")).toBe("40");
+  f.latest().onopen();
+  expect(f.view().boardVersion).toBe(version + 2);
+  stop();
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

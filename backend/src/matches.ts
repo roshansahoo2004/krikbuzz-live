@@ -5,6 +5,14 @@ import type { PrismaClient } from "./generated/prisma/client.js";
 import { authenticate, requireRole } from "./auth.js";
 import { HttpError } from "./errors.js";
 import { ballView, matchView, type Simulator } from "./simulator.js";
+import {
+  cycleQuery,
+  entry,
+  leaderboard,
+  personal,
+  readWindow,
+  submit,
+} from "./predictions.js";
 
 const cursor = z.strictObject({
   since: z
@@ -64,6 +72,50 @@ export function matches(
         await once(res, "drain", { signal: AbortSignal.timeout(30000) });
     }
     res.end("]}");
+  });
+  const auth = authenticate(db, secret);
+  routes.get(
+    "/:id/predictions/window",
+    (req, res, next) =>
+      req.headers.authorization ? auth(req, res, next) : next(),
+    async (req, res) => {
+      checkId(req.params.id);
+      z.strictObject({}).parse(req.query);
+      res.json(await readWindow(db, "demo", res.locals.user?.id));
+    },
+  );
+  routes.get(
+    "/:id/predictions/me",
+    auth,
+    requireRole("FAN"),
+    async (req, res) => {
+      checkId(req.params.id);
+      const { cycle } = cycleQuery.parse(req.query);
+      res.json(await personal(db, "demo", res.locals.user.id, cycle));
+    },
+  );
+  routes.post(
+    "/:id/predictions",
+    auth,
+    requireRole("FAN"),
+    express.json({ limit: "1kb" }),
+    async (req, res) => {
+      checkId(req.params.id);
+      z.strictObject({}).parse(req.query);
+      const prediction = await submit(
+        db,
+        "demo",
+        res.locals.user.id,
+        entry.parse(req.body),
+        req.get("X-Match-Cycle"),
+      );
+      res.status(201).json({ prediction });
+    },
+  );
+  routes.get("/:id/leaderboard", async (req, res) => {
+    checkId(req.params.id);
+    const { cycle } = cycleQuery.parse(req.query);
+    res.json(await leaderboard(db, "demo", cycle));
   });
   routes.post(
     "/:id/simulate",

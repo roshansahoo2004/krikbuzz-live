@@ -1,4 +1,8 @@
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import { AuthDialog, Brand, useSession, type Mode } from "./Auth";
+import { useGuestAccess } from "./guest";
+import { saveSession } from "./api";
+import { Competition } from "./Competition";
 import { createRoot } from "react-dom/client";
 import { lineup, scoreboard, teams } from "../../backend/src/cricket";
 import { follow, type Ball, type Game, type View } from "./live";
@@ -30,7 +34,7 @@ function Chip({ ball }: { ball: Ball }) {
     </span>
   );
 }
-function Score({ game }: { game: Game }) {
+function Score({ game, children }: { game: Game; children: ReactNode }) {
   const { state: s, seq, feed } = game;
   const board = scoreboard(s);
   const stats = lineup(s);
@@ -144,6 +148,7 @@ function Score({ game }: { game: Game }) {
           </small>
         )}
       </div>
+      {children}
       <div className="details grid gap-5 items-start">
         <section className="panel">
           <div className="tabs flex">
@@ -248,26 +253,43 @@ function Score({ game }: { game: Game }) {
 }
 
 function App() {
+  const account = useSession();
+  const [auth, setAuth] = useState<Mode | null>(null);
   const [view, setView] = useState<View>({ status: "Connecting" });
+  const gate = useGuestAccess(!!account, !!view.game);
   useEffect(() => follow(setView), []);
   return (
     <>
       <header>
         <div className="wrap flex items-center justify-between">
-          <div className="brand flex items-center gap-3">
-            <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M6 3h7L8 29H1zM16 3h7l-2 10h-7zM25 3h6l-2 10h-6zM13 16h9l7 13h-9z"
-              />
-            </svg>
-            Krikbuzz Live
-          </div>
-          <div role="status" className={"status " + view.status}>
-            {view.status}
+          <Brand />
+          <div className="account">
+            <div role="status" className={"status " + view.status}>
+              {view.status}
+            </div>
+            {account ? (
+              <>
+                <span title={account.user.name}>{account.user.name}</span>
+                <button onClick={() => saveSession(null)}>Log out</button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => setAuth("login")}>Log in</button>
+                <button className="signup" onClick={() => setAuth("signup")}>
+                  Sign up
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
+      {!account && (auth || gate) && (
+        <AuthDialog
+          gate={gate}
+          initial={auth ?? (gate === "expired" ? "signup" : "login")}
+          close={() => setAuth(null)}
+        />
+      )}
       <main className="wrap">
         {view.status === "Error" && (
           <p role="alert" className="notice">
@@ -281,7 +303,14 @@ function App() {
           </p>
         )}
         {view.game ? (
-          <Score game={view.game} />
+          <Score game={view.game}>
+            <Competition
+              key={account?.user.id ?? "guest"}
+              view={view}
+              account={account}
+              prompt={() => setAuth("login")}
+            />
+          </Score>
         ) : (
           <p className="py-12" aria-live="polite">
             {view.status === "Connecting"

@@ -4,7 +4,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { ballView, sequence } from "./simulator.js";
 
-type Frame = { seq: number; json: string };
+type Frame = { seq: number; json: string; changes: string[] };
 export function historyStore(db: PrismaClient) {
   return {
     async high(id: string) {
@@ -23,14 +23,34 @@ export function historyStore(db: PrismaClient) {
         orderBy: { seq: "asc" },
         take: 64,
       });
-      return rows.map((row) => ({
-        seq: sequence(row.seq),
-        json: JSON.stringify(ballView(row)),
-      }));
+      return rows.map((row) => {
+        const ball = ballView(row);
+        // Derive invalidations from durable commits, including replay after a Redis gap.
+        const changes: string[] = [];
+        const signal = (type: string) =>
+          JSON.stringify({
+            type,
+            matchId: id,
+            cycle: ball.cycle,
+            innings: ball.innings,
+            over: ball.over,
+          });
+        if (ball.firstDelivery || ball.inningsComplete)
+          changes.push(signal("prediction_window"));
+        if (ball.overComplete || ball.inningsComplete)
+          changes.push(signal("leaderboard_updated"));
+        return { seq: ball.seq, json: JSON.stringify(ball), changes };
+      });
     },
   };
 }
-type Peer = { ws: WebSocket; cursor: number; busy: boolean; alive: boolean };
+type Peer = {
+  ws: WebSocket;
+  cursor: number;
+  busy: boolean;
+  alive: boolean;
+  updates: boolean;
+};
 type Room = {
   id: string;
   peers: Set<Peer>;
@@ -102,6 +122,7 @@ export function attachHub(
           }
           ws.send(frame.json);
           peer.cursor = frame.seq;
+          if (peer.updates) for (const signal of frame.changes) ws.send(signal);
         }
       }
     } catch {
@@ -136,7 +157,7 @@ export function attachHub(
     const room = rooms.get(id);
     if (room) void refresh(room);
   }
-  function join(ws: WebSocket, id: string, cursor: number) {
+  function join(ws: WebSocket, id: string, cursor: number, updates: boolean) {
     const room: Room = rooms.get(id) ?? {
       id,
       high: 0,
@@ -146,7 +167,7 @@ export function attachHub(
       reading: false,
     };
     rooms.set(id, room);
-    const peer = { ws, cursor, busy: false, alive: true };
+    const peer = { ws, cursor, busy: false, alive: true, updates };
     room.peers.add(peer);
     ws.on("pong", () => {
       peer.alive = true;
@@ -181,7 +202,11 @@ export function attachHub(
         !id ||
         q.getAll("matchId").length !== 1 ||
         q.getAll("since").length > 1 ||
-        [...q.keys()].some((k) => k !== "matchId" && k !== "since") ||
+        [...q.keys()].some(
+          (k) => !["matchId", "since", "updates"].includes(k),
+        ) ||
+        (q.has("updates") &&
+          (q.getAll("updates").length !== 1 || q.get("updates") !== "1")) ||
         !/^\d+$/.test(since) ||
         !Number.isSafeInteger(Number(since))
       )
@@ -192,7 +217,9 @@ export function attachHub(
       if (closing) return reject(socket, 503);
       if (high === null) return reject(socket, 404);
       if (Number(since) > high) return reject(socket, 409);
-      wss.handleUpgrade(req, socket, head, (ws) => join(ws, id, Number(since)));
+      wss.handleUpgrade(req, socket, head, (ws) =>
+        join(ws, id, Number(since), q.has("updates")),
+      );
     } catch {
       reject(socket, 503);
     } finally {

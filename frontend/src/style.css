@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./fans.css";
+@import "./auth.css";
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #112b35;

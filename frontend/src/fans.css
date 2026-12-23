@@ -1,0 +1,214 @@
+.row,
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.account {
+  gap: 18px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.account > span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account button {
+  color: #bafa66;
+  border: 1px solid #bafa6680;
+  border-radius: 9px;
+  padding: 7px 12px;
+}
+.competition {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 22px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.card {
+  padding: 20px;
+}
+.card h2 {
+  font-size: 19px;
+  letter-spacing: -0.5px;
+}
+.card p,
+.mine li {
+  font-size: 14px;
+  color: #49606b;
+  margin: 10px 0;
+}
+.card .tag,
+.picked {
+  font-size: 12px;
+  font-weight: 700;
+  color: #00604b;
+  background: #e6f9ef;
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+.card p.picked {
+  padding: 14px;
+  color: #055640;
+  font-size: 15px;
+}
+.card .empty {
+  padding: 25px 16px;
+  background: #f3f7f7;
+  text-align: center;
+  border-radius: 12px;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 6px 0 12px;
+  min-width: 0;
+}
+.choices button {
+  padding: 13px 0;
+  border: 1px solid #bfd0d1;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.choices button[aria-pressed="true"] {
+  background: #eaffd1;
+  color: #124438;
+  border-color: #12614e;
+  box-shadow: inset 0 0 0 1px #12614e;
+}
+.action {
+  width: 100%;
+  border-radius: 10px;
+  background: #074b45;
+  color: #c2ff79;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.action:hover:not(:disabled) {
+  background: #103042;
+}
+.card select {
+  display: block;
+  width: 100%;
+  border: 1px solid #a5bbbf;
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 5px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.card select {
+  width: auto;
+  font-size: 13px;
+  padding: 7px 4px;
+  margin: 0;
+}
+.link {
+  color: #006a56;
+  font-weight: 650;
+  text-decoration: underline;
+  font-size: 14px;
+}
+.auth .problem,
+.card .problem {
+  color: #ab1839;
+}
+.mine {
+  grid-column: 1/-1;
+}
+.mine li {
+  flex-wrap: wrap;
+  border-top: 1px solid #dee5e6;
+  padding-top: 10px;
+  gap: 4px;
+}
+.mine ul,
+.rank-scroll {
+  max-height: 225px;
+  overflow: auto;
+  margin-top: 14px;
+}
+.rank-scroll td,
+.rank-scroll th {
+  padding: 10px 4px;
+  font-size: 13px;
+}
+.rank-scroll th:nth-child(2) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.rank-scroll td:first-child {
+  text-align: left;
+}
+.rank {
+  display: inline-grid;
+  place-items: center;
+  font-weight: bold;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.r1 {
+  background: #ffdf85;
+}
+.r2 {
+  background: #dce5ec;
+}
+.r3 {
+  background: #ffcfb4;
+}
+@media (min-width: 800px) {
+  .competition {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+}
+@media (max-width: 620px) {
+  .account {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .account > span {
+    max-width: 100px;
+  }
+  .account button {
+    padding: 5px 9px;
+  }
+  header .wrap {
+    flex-wrap: wrap;
+    height: auto !important;
+    min-height: 60px;
+    gap: 4px;
+    padding: 10px 0;
+  }
+  .account:has(> span) {
+    width: 100%;
+  }
+  .account:has(> span) .status {
+    margin-right: auto;
+  }
+  .card {
+    padding: 16px;
+  }
+  .card h2 {
+    font-size: 17px;
+  }
+  .choices button {
+    font-size: 13px;
+  }
+  .rank-scroll th,
+  .rank-scroll td {
+    font-size: 12px;
+  }
+}

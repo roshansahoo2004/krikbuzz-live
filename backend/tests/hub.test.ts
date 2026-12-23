@@ -9,6 +9,8 @@ import { beforeAll, afterAll, afterEach, expect, it, vi } from "vitest";
 import { readConfig } from "../src/config.js";
 import { database } from "../src/database.js";
 import { Simulator, type CommittedBall, ballView } from "../src/simulator.js";
+import { leaderboard, readWindow, submit } from "../src/predictions.js";
+import { hashPassword } from "../src/auth.js";
 import { attachHub, historyStore } from "../src/hub.js";
 import { ballBus } from "../src/bus.js";
 
@@ -302,6 +304,78 @@ it("keeps pong responders and terminates a silent client", async () => {
   expect(live.ws.readyState).toBe(WebSocket.OPEN);
   await expect.poll(() => hub.size()).toBe(1);
 });
+it("replays only public competition invalidations, including cross-instance settlement", async () => {
+  const first = await serve();
+  const second = await serve();
+  const channel = schema + ":competition";
+  const sender = ballBus(
+    config.REDIS_URL,
+    (id) => first.hub.notify(id),
+    channel,
+  );
+  const receiver = ballBus(
+    config.REDIS_URL,
+    (id) => second.hub.notify(id),
+    channel,
+  );
+  try {
+    await Promise.all([sender.start(), receiver.start()]);
+    // Reach a fresh first innings without resetting the log.
+    const start = await readWindow(db, "demo");
+    for (
+      let i = 0;
+      i < 24 && (await readWindow(db, "demo")).cycle === start.cycle;
+      i++
+    )
+      await silent.deliver("admin");
+    const { cycle } = await readWindow(db, "demo");
+    const since = await latest();
+    const user = await db.user.create({
+      data: {
+        name: "Viewer",
+        passwordHash: await hashPassword(randomUUID()),
+        email: randomUUID() + "@example.com",
+      },
+    });
+    await submit(db, "demo", user.id, { innings: 1, over: 1, bucket: "0-5" });
+    async function listen(base: string) {
+      const ws = new WebSocket(
+        base + "/ws?matchId=demo&updates=1&since=" + since,
+      );
+      const signals: unknown[] = [];
+      ws.on("message", (raw) => {
+        const item = JSON.parse(raw.toString());
+        if (item.type !== "ball") signals.push(item);
+      });
+      await once(ws, "open");
+      return signals;
+    }
+    const local = await listen(first.base);
+    const remote = await listen(second.base);
+    const legacy = await first.open(since);
+    const writer = new Simulator(db, 2000, sender.publish, () => 0.3);
+    for (let i = 0; i < 6; i++) await writer.deliver("admin");
+    const expected = ["prediction_window", "leaderboard_updated"].map(
+      (type) => ({ type, matchId: "demo", cycle, innings: 1, over: 1 }),
+    );
+    await expect.poll(() => remote).toEqual(expected);
+    expect(local).toEqual(expected);
+    expect(legacy.balls.map((b) => b.seq)).toEqual(
+      [1, 2, 3, 4, 5, 6].map((i) => i + since),
+    );
+    expect((await leaderboard(db, "demo")).leaderboard[0]).toMatchObject({
+      userId: user.id,
+      totalPoints: 10,
+    });
+    const reconnect = await listen(second.base);
+    await redis.publish(channel, String(since + 6));
+    await expect.poll(() => reconnect).toEqual(expected);
+    expect(remote).toEqual(expected);
+  } finally {
+    sender.close();
+    receiver.close();
+  }
+}, 12000);
 it("limits buffered bytes and gracefully closes healthy sockets", async () => {
   const slow = await serve({ maxBuffered: 1 });
   const { ws } = await slow.open(0);

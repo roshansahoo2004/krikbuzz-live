@@ -156,13 +156,146 @@ After HTTP 101, each text frame is a single delivery object matching the example
 
 Load GET /api/matches first. Its lastSeq and score are one snapshot. attempts and overRuns track the in-progress over. Fetch recent history for display, dropping anything beyond lastSeq, and open /ws using that lastSeq. Apply only cursor + 1. Ignore earlier duplicates and reconnect from the last applied cursor on gaps. If state is lost, fetch a fresh snapshot. Never restore an isolated cursor. A disconnect can occur between receipt and application, so network delivery across connections is not exactly once.
 
+## Phase 4 predictions
+
+Use demo for :id. All prediction and leaderboard responses use Cache-Control no-store. Protected calls use the Bearer header described above. Signup and login still return the original user and token contract. No role, user ID, cycle, result or points are accepted in prediction JSON.
+
+### GET /api/matches/:id/predictions/window
+
+Public, with optional authentication. Returns 200. For a signed-in fan, prediction is that fan's existing pick for this target or null. Guests receive null. Open describes match eligibility. An existing pick cannot be edited or submitted again. Times are UTC. nextDueAt is the next scheduled attempt, not a guaranteed deadline for the requested over.
+
+```json
+{
+  "cycle": 7,
+  "innings": 1,
+  "battingTeam": "IND",
+  "over": 5,
+  "open": true,
+  "serverTime": "2026-12-23T15:03:00.000Z",
+  "nextDueAt": "2026-12-23T15:03:01.000Z",
+  "prediction": null
+}
+```
+
+Over numbers start at 1. For example 3.5 means 23 legal balls, with over 4 in progress. Target 5 stays open through 4.0 until the first attempt of over 5. If that attempt is a wide the display remains 4.0 and the target becomes 6. At innings start the target is 1. Once over 20 begins the window returns open false and over null until the next innings.
+
+### POST /api/matches/:id/predictions
+
+Requires FAN. The optional X-Match-Cycle header is the expected positive cycle number. The browser always sends it so that a delayed request cannot silently enter another game. The database determines the actual active cycle. A client omitting the header submits against the active cycle at lock acquisition. Send exactly these fields as application/json.
+
+```json
+{ "innings": 1, "over": 5, "bucket": "6-10" }
+```
+
+Innings must be integer 1 or 2 and over an integer from 1 through 20. Bucket must be "0-5", "6-10" or "11+". Only the current eligible target is accepted. Success returns 201.
+
+```json
+{
+  "prediction": {
+    "cycle": 7,
+    "innings": 1,
+    "over": 5,
+    "bucket": "6-10",
+    "status": "PENDING",
+    "points": 0,
+    "actualRuns": null,
+    "actualBucket": null,
+    "createdAt": "2026-12-23T15:03:00.000Z",
+    "settledAt": null
+  }
+}
+```
+
+### GET /api/matches/:id/predictions/me
+
+Requires FAN. Defaults to the active cycle. Optional ?cycle=7 selects a historical cycle. A single cycle has at most 40 picks ordered by innings and over descending. Only the verified subject's rows are returned. Empty results have predictions [] and totalPoints 0. A VOID row has settledAt, zero points and null actualRuns and actualBucket.
+
+```json
+{
+  "cycle": 7,
+  "totalPoints": 10,
+  "predictions": [
+    {
+      "cycle": 7,
+      "innings": 1,
+      "over": 5,
+      "bucket": "6-10",
+      "status": "SETTLED",
+      "points": 10,
+      "actualRuns": 8,
+      "actualBucket": "6-10",
+      "createdAt": "2026-12-23T15:03:00.000Z",
+      "settledAt": "2026-12-23T15:03:14.000Z"
+    }
+  ]
+}
+```
+
+### GET /api/matches/:id/leaderboard
+
+Public, 200. Optional ?cycle=7 selects a historical cycle. Only settled predictions in the specified or current cycle count. Empty results have leaderboard []. Sort by points, exact picks and settled picks descending, then user UUID ascending. Rank is one-based.
+
+```json
+{
+  "cycle": 7,
+  "leaderboard": [
+    {
+      "rank": 1,
+      "userId": "c6b42150-7150-4abb-a48d-77839deeb04a",
+      "name": "Asha",
+      "totalPoints": 10,
+      "settled": 1,
+      "correct": 1,
+      "adjacent": 0,
+      "incorrect": 0
+    }
+  ]
+}
+```
+
+### Errors and live updates
+
+Errors use `{"error":"message"}` with optional `"fields":["bucket"]` for validation failures.
+
+| Status    | Meaning                                                                                                                             |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 400       | Invalid JSON, fields, query or cycle header                                                                                         |
+| 401       | Invalid or expired credentials, or missing credentials on a protected route                                                         |
+| 403       | Authenticated role is not FAN on a fan-only endpoint                                                                                |
+| 404       | Unknown match or requested cycle                                                                                                    |
+| 409       | Duplicate pick, stale cycle, unavailable innings, wrong target or locked over. Fetch the new window and ask the fan to choose again |
+| 413 / 415 | Prediction JSON exceeded 1 KiB or used an unsupported encoding                                                                      |
+| 500       | Internal server error                                                                                                               |
+
+Use `/ws?matchId=demo&since=100&updates=1` to opt into two additional public text frame types. The default Phase 3 connection still receives only balls. Each invalidation follows its triggering ball and identifies that ball's cycle, innings and over. No seq, fan identity or private picks are sent. Fetch the latest state instead of using the event as a new target. Refresh both resources on every reconnect.
+
+```json
+{
+  "type": "prediction_window",
+  "matchId": "demo",
+  "cycle": 7,
+  "innings": 1,
+  "over": 5
+}
+```
+
+```json
+{
+  "type": "leaderboard_updated",
+  "matchId": "demo",
+  "cycle": 7,
+  "innings": 1,
+  "over": 5
+}
+```
+
+The window signal follows a first attempt or innings closure. A leaderboard signal follows each over or innings closure, even if nobody picked that over. Refresh standings and authenticated history. The ball cursor never advances for these frames.
+
 ## Reserved for future phases
 
-| Method and path                   | Required behavior                                                                                                                      |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| POST /api/matches/:id/predictions | Authenticated `{innings,over,bucket}`. Accept only `"0-5"`, `"6-10"`, `"11+"`                                                          |
-| GET /api/matches/:id/leaderboard  | Rank fans by prediction points                                                                                                         |
-| POST /api/matches/:id/chat        | Authenticated `{text}`. Limit 5 per user per 10 seconds. AI moderation returns 422 for abuse. Broadcast accepted messages in real time |
-| POST /api/matches/:id/ask         | `{question}` → `{answer}` grounded in deterministic database statistics, with refusal when unavailable                                 |
+| Method and path            | Required behavior                                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| POST /api/matches/:id/chat | Authenticated `{text}`. Limit 5 per user per 10 seconds. AI moderation returns 422 for abuse. Broadcast accepted messages in real time |
+| POST /api/matches/:id/ask  | `{question}` → `{answer}` grounded in deterministic database statistics, with refusal when unavailable                                 |
 
 Use one-based innings and over numbers. Resolve the active cycle on the server. The cursor is exclusive and starts at 0. Keep sequence values as JSON numbers within the safe integer range. Response bodies not specified by the assessment remain open until their phase.

@@ -1,6 +1,8 @@
 # Krikbuzz Live development rules
 
-AccioJob Full Stack Round 2, four-day assessment. Stay within the requested phase. Phases 1–3 cover foundations, authentication, simulation, WebSockets and the scoreboard. Preserve [the API contract](docs/API_CONTRACT.md), [architecture](docs/ARCHITECTURE.md) and [plan](docs/IMPLEMENTATION_PLAN.md). Update those documents with decisions as features land.
+AccioJob Full Stack Round 2, four-day assessment. Stay within the requested phase. Phases 1–4 cover foundations, authentication, simulation, WebSockets, the scoreboard, predictions and rankings. Preserve [the API contract](docs/API_CONTRACT.md), [architecture](docs/ARCHITECTURE.md) and [plan](docs/IMPLEMENTATION_PLAN.md). Update those documents with decisions as features land.
+
+- Take the Match lock before prediction writes. Settle only PENDING picks in the delivery transaction. Keep public competition invalidations separate from ball sequences. Never send bearer tokens or private history through public sockets.
 
 - Keep demo explicitly simulated. Use the pure cricket reducer and the shared transactional writer for every delivery. Preserve match-wide sequence numbers and all historical cycles. Never start background timers in the Express app factory.
 - Keep the shared PostgreSQL deadline check under the match lock. Publish only after commit. Keep ballView identical for HTTP and WebSockets and reconcile against durable history. Use the single ordered drain per peer. Keep cricket.ts browser-safe because both the server and scoreboard import the reducer.

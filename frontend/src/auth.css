@@ -1,0 +1,249 @@
+.account .signup {
+  background: #bafa66;
+  color: #092f32;
+}
+.account button:hover {
+  box-shadow: 0 0 0 2px #bafa6655;
+}
+html:has(dialog.auth[open]) {
+  overflow: hidden;
+}
+dialog.auth {
+  border: 0;
+  margin: auto;
+  padding: 0;
+  width: min(94vw, 440px);
+  max-width: none;
+  max-height: 94dvh;
+  border-radius: 20px;
+  background: white;
+  color: #112b35;
+  box-shadow: 0 28px 80px #00131e66;
+  overscroll-behavior: contain;
+}
+dialog.auth::backdrop {
+  background: #041924b5;
+  backdrop-filter: blur(7px);
+}
+.auth-layout {
+  display: grid;
+}
+.auth-intro {
+  padding: 22px;
+  color: white;
+  background:
+    radial-gradient(
+      ellipse at 104% 110%,
+      transparent 23%,
+      #bafa6620 23.2%,
+      transparent 23.5%,
+      transparent 28%,
+      #bafa6620 28.2%,
+      transparent 28.5%,
+      transparent 33%,
+      #bafa6620 33.2%,
+      transparent 33.5%
+    ),
+    linear-gradient(145deg, #102a3b, #075552);
+}
+.auth-intro .brand {
+  font-size: 18px;
+}
+.auth h2 {
+  font-weight: 750;
+  font-size: 25px;
+  margin: 15px 0 8px;
+  letter-spacing: -0.8px;
+  line-height: 1.12;
+}
+.auth-intro p {
+  color: #d5e9e6;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.auth-intro ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 16px;
+}
+.auth-intro li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+.auth-intro li:before {
+  content: "✓";
+  color: #bafa66;
+  font-weight: 800;
+}
+.auth-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #ffffff20;
+  color: white;
+}
+.auth-body {
+  padding: 20px 22px 24px;
+  align-self: center;
+  min-width: 0;
+}
+.auth-tabs {
+  display: flex;
+  border-radius: 12px;
+  background: #edf2f3;
+  padding: 4px;
+}
+.auth-tabs button {
+  border-radius: 9px;
+  flex: 1;
+  padding: 9px;
+  color: #445d66;
+  font-weight: 650;
+  font-size: 14px;
+}
+.auth-tabs [aria-selected="true"] {
+  background: white;
+  box-shadow: 0 1px 5px #072b3230;
+  color: #00584a;
+}
+.fan-field {
+  margin-top: 13px;
+}
+.fan-field label {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.fan-field input {
+  display: block;
+  border: 1px solid #acc2c7;
+  border-radius: 9px;
+  width: 100%;
+  font-size: 16px;
+  padding: 9px 12px;
+  color: #0c2230;
+}
+.fan-field input[aria-invalid="true"] {
+  border-color: #ab1839;
+}
+.fan-field small {
+  margin-top: 5px;
+  font-size: 12px;
+}
+.password {
+  position: relative;
+}
+.password input {
+  padding-right: 64px;
+}
+.password button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 100%;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #00604b;
+}
+.auth .action {
+  margin: 18px 0 0;
+}
+.auth .switch-copy,
+.auth p.problem {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.auth .switch-copy {
+  text-align: center;
+  color: #425865;
+}
+.auth .link {
+  font-size: inherit;
+  text-underline-offset: 3px;
+}
+@media (min-width: 780px) {
+  dialog.auth {
+    width: min(92vw, 820px);
+  }
+  .auth-layout {
+    grid-template-columns: 0.94fr 1.1fr;
+  }
+  .auth-intro {
+    padding: 40px 36px;
+    min-height: 460px;
+  }
+  .auth-intro .brand {
+    font-size: 21px;
+  }
+  .auth h2 {
+    font-size: 39px;
+    letter-spacing: -1.6px;
+    margin: 42px 0 16px;
+    text-wrap: balance;
+  }
+  .auth-intro p {
+    font-size: 16px;
+  }
+  .auth-intro ul {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 28px;
+  }
+  .auth-intro li {
+    font-size: 15px;
+    gap: 10px;
+  }
+  .auth-body {
+    padding: 36px;
+  }
+  .auth-close {
+    background: #edf2f3;
+    color: #153841;
+  }
+  .auth-close + .auth-body {
+    padding-top: 58px;
+  }
+}
+@media (max-width: 480px) {
+  header .wrap:has(.signup) {
+    min-height: 84px;
+    padding: 10px 0;
+  }
+  .account:has(.signup) {
+    width: 100%;
+  }
+  .account:has(.signup) .status {
+    margin-right: auto;
+  }
+  .auth-intro {
+    padding: 17px 19px;
+  }
+  .auth-body {
+    padding: 16px 19px;
+  }
+  .fan-field {
+    margin-top: 10px;
+  }
+  .auth h2 {
+    font-size: 23px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.auth[open] {
+    animation: appear 180ms ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}

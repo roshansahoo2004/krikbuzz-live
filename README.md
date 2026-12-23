@@ -1,6 +1,36 @@
 # Krikbuzz Live
 
-AccioJob Full Stack Developer Round 2. The React scoreboard follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides auth and history, PostgreSQL owns the delivery log and Redis carries change notifications and distributed auth limits. **All matches, players, events and statistics are simulated.** No external cricket feed is used. Predictions, chat, Groq and final visual polish are future work.
+AccioJob Full Stack Developer Round 2. The React scoreboard follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides authentication, history, predictions and standings. PostgreSQL owns the delivery log and scoring. Redis carries change notifications and distributed auth limits. **All matches, players, events and statistics are simulated.** No external cricket feed is used. Chat, Groq and final visual polish are future work.
+
+## Phase 4 fan competition
+
+Phase 3 installations need no new migration, environment variable or dependency. With the data services running, use `npm.cmd run dev` and open http://localhost:5173. New guests get 120 seconds to explore the scoreboard, feed, statistics and standings. The preview starts when the first match snapshot is ready. Refreshing or opening another tab on the same origin uses the original deadline.
+
+1. Choose **Sign up** and enter a full name (shown publicly), email and matching passwords. Signup signs you in as a fan. **Log in** and the guest prediction prompt open the same dialog. Before expiry you can dismiss it with Escape or Close. After expiry the dialog opens on **Sign up** and requires authentication. The live score keeps updating behind it.
+2. Pick 0–5, 6–10 or 11+ runs for the displayed innings and over. Submit once. If the window moves, review the new target and pick again. The server locks the over on its first attempt, including a wide or no-ball.
+3. Watch **My Predictions** and the leaderboard. An exact prediction earns 10 points, either adjacent range earns 3 and the other range earns 0. A started final over settles even if shortened. A pick for an unplayed over becomes void. Standings restart each cycle. Use the cycle selector to review the preceding cycle.
+4. Toggle Offline in browser developer tools and reconnect. Verify that the score catches up and personal history and rankings refresh. Logout, token expiry or a rejected session clears private state and requires another login without restarting the preview.
+
+The preview is a browser engagement feature. Clearing site storage or using another browser can reset it. With localStorage blocked, the deadline lasts only in that document. Public assessment APIs and the WebSocket stay open to guests. Protected actions still require server authorization.
+
+The one-hour bearer token and minimal profile live in sessionStorage when available. Use HTTPS in deployment, keep untrusted scripts off the origin, and never share session storage, credentials or authorization headers. See [API examples](docs/API_CONTRACT.md) and [concurrency design, tradeoffs and measured results](docs/ARCHITECTURE.md).
+
+For the complete browser flow use Chrome, local Compose and free ports 4199 and 5199. This command uses a temporary PostgreSQL schema with normal two-second simulation timing. The test signs up a unique fan, checks login, reload, prediction, settlement, reconnect and logout. It consumes two authentication requests from the shared Redis rate limit.
+
+```powershell
+npm.cmd run build
+$env:FAN_FLOW = '1'
+node --env-file=backend/.env scripts/browser-check.mjs
+Remove-Item Env:FAN_FLOW
+```
+
+To check the actual two-minute deadline, reloads, two tabs, focus, credential errors and session recovery, run the following after building. This separate Chrome check uses the same ports and three authentication requests.
+
+```powershell
+$env:PREVIEW_FLOW = '1'
+node --env-file=backend/.env scripts/browser-check.mjs
+Remove-Item Env:PREVIEW_FLOW
+```
 
 ## Upgrading from Phase 2
 

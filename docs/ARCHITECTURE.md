@@ -21,7 +21,7 @@ The simulator timer starts after the HTTP server listens. The app factory and or
 1. PostgreSQL owns one shared nextDueAt per match. Each instance polls for due work. A READ COMMITTED transaction takes SELECT FOR UPDATE on the match only if due or explicitly requested by an admin. Read clock_timestamp() and recheck the locked deadline after waiting. Only the winner can consume that deadline. Each accepted delivery advances it to database time plus the configured interval. Manual requests always add a server-generated delivery and rearm the schedule. A scheduled delivery that already committed remains valid. All workers must use the same interval. Missed deadlines produce one delivery on recovery with no catch-up burst.
 2. Read the locked Match.state JSONB and verify its open MatchCycle and Innings. Compute lastSeq + 1 as bigint and check the safe wire range. Apply the pure reducer. Save the Ball and its immutable snapshot, close completed periods, open successors and save the next state, sequence and deadline atomically. A crash before commit releases the lock on disconnect and leaves work due. After commit any surviving process can take the next deadline. No process-local leader, counter or scoreboard is required. A single Match read supplies a consistent score and cursor. The new JSON columns allow null for pre-existing rows. The simulator requires populated state and snapshots and fails on missing data instead of resetting history.
 
-### Future prediction transactions
+### Prediction transactions
 
 The reducer records firstDelivery even on a wide or no-ball, overRuns including penalties, overComplete after six legal balls, inningsComplete and matchComplete. An innings can end mid-over, so check inningsComplete separately when defining settlement for a partial over.
 
@@ -67,6 +67,56 @@ Same-host compiled backend and load clients, 50 sockets, 10 deliveries each. LOC
 | Two with reconnect, 179–188 | 60/60                 | 500/500             | 20     | 2.227  | 3.806     | 13.818 | 14.697 | 14.817 | 0        |
 
 Zero missing, duplicate, out-of-order or mismatched events in all three runs. Ten peers left after 181 and rejoined the other instance after 183. The last writer on port 4001 was stopped after 188 and the survivor delivered 189–191. The two-instance run without reconnect had delivery intervals of 2.006–2.146 seconds. These intervals measure scheduling, separate from message latency.
+
+## Phase 4 fan competition
+
+### Authentication and privacy
+
+After synchronous session restoration and the first match snapshot, `useGuestAccess` starts a single timer for guests. It reads the original millisecond timestamp in `krikbuzz.preview.startedAt` and schedules the remaining time to that timestamp plus 120 seconds. The earliest start wins if two tabs open together. Storage events, page restoration and returning to a visible tab recheck the absolute deadline. Effect cleanup removes the timer and listeners. Neither a WebSocket reconnect nor a cycle change creates a fresh deadline.
+
+The native modal dialog makes the dashboard inert while the match subscription stays mounted. Voluntary login, signup and prediction prompts allow dismissal until expiry. A first automatic prompt opens on signup. Logout or JWT rejection writes a shared `krikbuzz.preview.ended` flag so returning guests must authenticate even if they signed out early. Valid tab sessions bypass both flags. Signing in on one tab does not copy credentials to other open tabs.
+
+No user identifier or credential goes into preview storage. If storage is unavailable, an in-memory fallback covers the current document. Clearing storage, switching browsers or manipulating the clock can bypass this UX. It has no part in server authorization or public HTTP and WebSocket access.
+
+The browser uses the original signup and login endpoints. Strict JSON validation excludes role from public signup. The navbar shows the public display name. The API client sends authorization only for signed-in prediction calls and refuses redirects. The token, ID, role and name are kept in tab-scoped sessionStorage for reloads with in-memory fallback. Passwords and email are excluded from session storage. Public score streams never receive credentials.
+
+The client reads exp only to schedule local logout. Server middleware verifies the JWT signature, issuer, audience, subject and expiry and reloads the current database role. A 401 clears the matching session. Logout removes local state, including private history. A copied token could still be replayed until its one-hour expiry. JavaScript running on the same origin can read sessionStorage, so use HTTPS, restrictive script policies and trusted dependencies. Do not log tokens or password fields. A production design could add revocation or a short-lived in-memory token with an HttpOnly refresh cookie.
+
+### Scoring
+
+Each pick is worth 10 for the exact range, 3 for either adjacent range and 0 for the two ranges furthest apart. Adjacency is symmetric.
+
+| Pick / actual | 0–5 | 6–10 | 11+ |
+| ------------- | --: | ---: | --: |
+| 0–5           |  10 |    3 |   0 |
+| 6–10          |   3 |   10 |   3 |
+| 11+           |   0 |    3 |  10 |
+
+### Technical walkthrough
+
+1. **How do late picks get blocked?** Read Match.state under SELECT FOR UPDATE in a READ COMMITTED transaction. Compute floor(legalBalls / 6) + 1 and add one if attempts is positive. Reject targets above 20, wrong innings or expected cycle, closed periods and any target with a persisted attempt. The read endpoint uses the same eligibility function. The browser sends X-Match-Cycle and binds selection to the cycle, innings and over. A changed target clears the selection.
+2. **What if two fans or two tabs submit together?** Both take the match lock first. A composite primary key covers user, match, cycle, innings and over. INSERT ON CONFLICT DO NOTHING returns no inserted row on a duplicate, which becomes 409. Different fans have different keys.
+3. **What if a ball arrives at the same time?** The simulator takes the identical row lock first. A pick that acquires it first can commit before the ball. A fan waiting behind the writer rereads the advanced state and receives 409 for the old over. Client clocks and the informational nextDueAt never decide eligibility.
+4. **How is double scoring prevented?** The writer uses the reducer's running overRuns before resetting it. On six legal balls or earlier innings closure a parameterized SQL CASE updates only PENDING picks for that exact target. A partial over settles on actual team runs. Later unstarted overs in that innings become VOID. The delivery, results, timestamps and transitions commit or roll back together. A retry cannot change a settled row. There is no separately incremented points balance.
+5. **Why PostgreSQL?** The existing keys, foreign keys, CHECK constraints, target and ranking indexes, transactional locks and rollback cover the integrity requirements. Actual bucket is a deterministic projection of persisted actualRuns. No extra schema or worker is required. Read endpoints use repeatable-read snapshots. A grouped query joins users once, counts outcomes and sums settled points. Order by total points, correct count and settled count descending then user ID ascending for stable ranks.
+6. **How are replicas synchronized?** Every change to settled scores is tied to a committed ball. The existing local and Redis wake-ups cause each hub to drain PostgreSQL history. In that same ordered stream, clients opting into updates receive small public invalidations for opening attempts and closures. An invalidation has no sequence and never performs settlement. No ranking queries run on the ball delivery path. A missed publication is recovered by the 500 ms database check. Replayed signals are safe. The React client coalesces rapid refreshes for 60 ms, cancels stale reads and fetches fresh standings and personal state after reconnect. Submission refreshes only the submitting fan's window and history.
+7. **What about match restarts?** A process restart retains every pending pick. A new simulated cycle starts a separate competition. Completed rows stay accessible by cycle. The UI offers the current and previous cycles. Pending and void rows do not contribute to rankings.
+8. **How do illegal balls count?** attempts increments even for the first wide or no-ball and only resets after six legal balls. The penalty and all team runs enter overRuns. Neither an extra nor a free hit reopens the started over.
+9. **What changes at 100,000 fans?** The per-match lock serializes writes and can delay delivery under a burst. Measure lock wait time, settlement duration, pool saturation, reconnect volume and leaderboard response size. Bound admission and apply per-user limits before the transaction. A larger system could share a lock among prediction writers on an over-specific gate and use an exclusive lock for the first delivery, preserving the uniqueness constraint. Cache ranked pages by match, cycle and committed version, stagger refetches and serve a bounded top list plus the viewer's rank. Partition old history and measure WAL and index cost before changing settlement. These are future improvements.
+
+### Local Phase 4 verification
+
+Two independent Prisma clients and Express applications accepted one of twelve simultaneous picks for the same fan. The eleven others returned 409. Tests used pg_blocking_pids to queue a submission or the first wide first, verified both outcomes, forced a rollback after settlement and checked retry safety. A separate hub test uses a private Redis channel and verifies public invalidations on another instance and after replay.
+
+Same monotonic-clock methodology as Phase 3, compiled servers on ports 4100 and 4101, isolated PostgreSQL schema and normal 2,000 ms schedule. The third run also connected two competition listeners and submitted six authenticated fan requests to the two servers. All six completed in 75.49 ms. Both listeners saw the first attempt and closure of over 4. Both leaderboard responses were identical, with two exact and four adjacent results. These measurements are local samples.
+
+| Scenario                            | Clients | Successful / attempted connections | Messages / expected | Replay | Min ms | Median ms | P95 ms | P99 ms | Max ms |
+| ----------------------------------- | ------: | ---------------------------------- | ------------------- | -----: | -----: | --------: | -----: | -----: | -----: |
+| Single, 1–10                        |      50 | 50/50                              | 500/500             |      0 |  2.214 |     3.315 | 10.115 | 10.726 | 10.836 |
+| Two, 11–20                          |      50 | 50/50                              | 500/500             |      0 |  2.223 |     3.771 | 10.473 | 14.544 | 14.672 |
+| Two with picks and reconnect, 21–36 |      50 | 60/60                              | 800/800             |     20 |  2.217 |     3.623 |  9.917 | 14.165 | 14.339 |
+
+No missing, duplicated, misordered or mismatched ball payloads. All 1,780 live messages arrived within one second. Ten fans disconnected after 23 and rejoined after 25. Stopping the last writer on port 4100 left the survivor delivering 37–39. The automated Chrome fan check also confirmed signup, login, reload, submission, pending status, settlement, highlighted rank, reconnect and logout.
 
 ## Planned AI and chat
 

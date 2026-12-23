@@ -43,7 +43,12 @@ type Snapshot = Pick<
 export type Game = { state: State; seq: number; feed: Ball[] };
 export type Status =
   "Connecting" | "Live" | "Reconnecting" | "Offline" | "Error";
-export type View = { status: Status; game?: Game };
+export type View = {
+  status: Status;
+  game?: Game;
+  windowVersion?: number;
+  boardVersion?: number;
+};
 export function restore(match: Snapshot, feed: Ball[]): Game {
   const {
     lastSeq,
@@ -107,6 +112,8 @@ export function apply(game: Game, ball: Ball): Game {
 
 const base = import.meta.env.VITE_API_URL || "";
 export function follow(render: (view: View) => void) {
+  let windowVersion = 0,
+    boardVersion = 0;
   let game: Game | undefined;
   let socket: WebSocket | undefined;
   let request: AbortController | undefined;
@@ -115,7 +122,7 @@ export function follow(render: (view: View) => void) {
   let retries = 0,
     version = 0;
   function status(status: Status) {
-    render({ status, game });
+    render({ status, game, windowVersion, boardVersion });
   }
   function cancel() {
     version++;
@@ -179,6 +186,7 @@ export function follow(render: (view: View) => void) {
           ? "wss:"
           : "ws:";
       url.searchParams.set("matchId", "demo");
+      url.searchParams.set("updates", "1");
       url.searchParams.set("since", String(game.seq));
       const ws = new WebSocket(url);
       socket = ws;
@@ -189,6 +197,8 @@ export function follow(render: (view: View) => void) {
       watchdog();
       ws.onopen = () => {
         if (version === current) {
+          windowVersion++;
+          boardVersion++;
           status("Live");
           watchdog();
         }
@@ -196,7 +206,16 @@ export function follow(render: (view: View) => void) {
       ws.onmessage = (event) => {
         if (version !== current || !game) return;
         try {
-          const next = apply(game, JSON.parse(event.data));
+          const message = JSON.parse(event.data);
+          if (message.type !== "ball") {
+            if (message.matchId !== "demo") return;
+            if (message.type === "prediction_window") windowVersion++;
+            else if (message.type === "leaderboard_updated") boardVersion++;
+            else return;
+            status("Live");
+            return;
+          }
+          const next = apply(game, message);
           if (next === game) return;
           game = next;
           retries = 0;

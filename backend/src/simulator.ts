@@ -1,4 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
+import { settleOver } from "./predictions.js";
 import type {
   Ball,
   Match,
@@ -163,7 +164,15 @@ export class Simulator {
         const saved = await tx.ball.create({
           data: { matchId, seq, ...ball, snapshot, createdAt: now },
         });
-        // Future prediction settlement belongs here under this same lock.
+        if (snapshot.overComplete || snapshot.inningsComplete) {
+          await settleOver(
+            tx,
+            { matchId, cycle, innings: number, over: ball.over },
+            snapshot.overRuns,
+            snapshot.inningsComplete,
+            now,
+          );
+        }
         if (snapshot.inningsComplete) {
           await tx.innings.update({
             where: { matchId_cycle_number: { matchId, cycle, number } },
