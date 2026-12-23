@@ -187,7 +187,7 @@ export async function readWindow(
     { isolationLevel: "RepeatableRead" },
   );
 }
-async function resolveCycle(
+export async function resolveCycle(
   tx: Prisma.TransactionClient,
   matchId: string,
   cycle?: number,

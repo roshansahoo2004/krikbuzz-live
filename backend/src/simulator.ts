@@ -45,6 +45,16 @@ export function matchView(match: Match) {
 export function ballView(ball: Ball) {
   const snapshot = ball.snapshot as ReturnType<typeof score>["snapshot"] | null;
   if (!snapshot) throw new Error("Missing delivery snapshot");
+  const team = snapshot.scoreboard;
+  const outcome = ball.wicketKind
+    ? ball.striker + " out " + ball.wicketKind
+    : ball.wides
+      ? ball.wides + " wide" + (ball.wides === 1 ? "" : "s")
+      : ball.noBalls
+        ? "No-ball, " + ball.batRuns + " off the bat"
+        : ball.batRuns === 0
+          ? "Dot ball"
+          : ball.striker + " scores " + ball.batRuns;
   const {
     matchId,
     cycle,
@@ -78,6 +88,17 @@ export function ballView(ball: Ball) {
       : null,
     isLegal,
     ...snapshot,
+    commentary:
+      ball.commentary ??
+      outcome +
+        ". " +
+        team.battingTeam +
+        " " +
+        team.runs +
+        "/" +
+        team.wickets +
+        ".",
+    source: ball.commentary ? ("ai" as const) : ("fallback" as const),
     timestamp: ball.createdAt.toISOString(),
   };
 }
@@ -161,9 +182,22 @@ export class Simulator {
           state,
           draw(state.freeHit, this.random),
         );
+        // When inference falls behind, the ball itself is the durable outbox.
+        // Check at most 128 pending rows, without counting the full backlog.
+        const [queue] = await tx.$queryRaw<{ full: boolean }[]>`
+          SELECT EXISTS (SELECT 1 FROM "AiJob" WHERE status='pending'
+            AND kind='commentary' AND "matchId"=${matchId} OFFSET 127) AS full`;
+        const deferred = queue!.full;
         const saved = await tx.ball.create({
-          data: { matchId, seq, ...ball, snapshot, createdAt: now },
+          data: { matchId, seq, ...ball, snapshot, createdAt: now, deferred },
         });
+        // The outbox and delivery commit together. No network calls under the match lock.
+        const kinds = deferred ? [] : ["commentary"];
+        if (snapshot.inningsComplete) kinds.push("summary");
+        if (kinds.length)
+          await tx.aiJob.createMany({
+            data: kinds.map((kind) => ({ matchId, seq, kind, dueAt: now })),
+          });
         if (snapshot.overComplete || snapshot.inningsComplete) {
           await settleOver(
             tx,

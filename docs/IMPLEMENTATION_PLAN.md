@@ -1,6 +1,6 @@
 # Four-day implementation plan
 
-Phases 1–4 are implemented, including the fan login flow, predictions, transactional scoring, history, rankings and cross-instance replay. Phase 5 begins with fan chat, AI moderation, commentary and Ask the Match. The remaining phases describe acceptance criteria.
+Phases 1–5 are implemented. Chat, moderation, commentary, questions and three-highlight summaries have controlled-provider tests. The opt-in Groq check passed for three balls, safe and abusive chat, question interpretation and a three-line recap. Continuous coverage exceeds the free allowance. The worker reserves interactive capacity and retains deferred work. Phase 6 covers visual polish and release quality. No deployment has been performed.
 
 1. **Day 1, foundation** — Workspaces, Compose and hosted setup, migrations, environment validation, health, signup, login, JWT and role middleware, secure admin seed, API integration tests.
 2. **Days 1–2, cricket engine and ball simulator** — Implement a deterministic reducer and single writer for demo. Cover extras, wickets, strike, overs, innings, match loops, rate calculations, sequence continuity after restart and concurrent writer attempts. Add match list, ordered ball history and admin-only simulation.

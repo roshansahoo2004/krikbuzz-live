@@ -39,12 +39,14 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { checkPreview } from "./preview-check.mjs";
+import { communityCheck } from "./community-check.mjs";
+const community = process.env.COMMUNITY_FLOW === "1";
 const schema = "browser_" + randomUUID().replaceAll("-", "");
 const url = new URL(process.env.DATABASE_URL);
 url.searchParams.set("schema", schema);
 let browser, vite;
 const preview = process.env.PREVIEW_FLOW === "1";
-const fans = preview || process.env.FAN_FLOW === "1";
+const fans = community || preview || process.env.FAN_FLOW === "1";
 const apiPort = fans ? 4199 : 4000;
 const pagePort = fans ? 5199 : 5173;
 const origin = "http://127.0.0.1:" + pagePort;
@@ -57,7 +59,15 @@ try {
   );
   await boot(apiPort, {
     DATABASE_URL: url.href,
-    SIMULATOR_INTERVAL_MS: fans ? "2000" : "85",
+    SIMULATOR_INTERVAL_MS: community ? "300" : fans ? "2000" : "85",
+    AI_ENABLED: community ? "true" : "false",
+    GROQ_API_KEY: community ? randomUUID() : "",
+    ...(community
+      ? {
+          NODE_OPTIONS:
+            "--import=" + new URL("./test-groq.mjs", import.meta.url).href,
+        }
+      : {}),
     CORS_ORIGINS: origin,
   });
   vite = await createServer({
@@ -105,7 +115,9 @@ try {
   const first = await report();
   console.log(first);
   assert(!first.overflow);
-  if (preview) {
+  if (community) {
+    await communityCheck(page, origin);
+  } else if (preview) {
     await checkPreview(page, origin);
   } else if (fans) {
     const email = randomUUID() + "@example.com";

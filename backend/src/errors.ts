@@ -6,14 +6,18 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    public retryMs = 0,
   ) {
     super(message);
   }
 }
 export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err);
-  if (err instanceof HttpError)
+  if (err instanceof HttpError) {
+    if (err.retryMs > 0)
+      res.set("Retry-After", String(Math.ceil(err.retryMs / 1000)));
     return res.status(err.status).json({ error: err.message });
+  }
   if (err instanceof ZodError)
     return res.status(400).json({
       error: "Invalid request",

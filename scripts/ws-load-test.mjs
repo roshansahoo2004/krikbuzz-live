@@ -172,7 +172,17 @@ try {
       seen.add(ball.seq);
       last = ball.seq;
       const expected = truth[ball.seq - start - 1];
-      if (!isDeepStrictEqual(ball, expected)) mismatches++;
+      // Commentary may finish between the live frame and the history read.
+      // Only a fallback -> AI upgrade can differ. All delivery data is immutable.
+      const comparable =
+        ball.source === "fallback" && expected.source === "ai"
+          ? {
+              ...ball,
+              source: expected.source,
+              commentary: expected.commentary,
+            }
+          : ball;
+      if (!isDeepStrictEqual(comparable, expected)) mismatches++;
       if (
         peer.index < reconnect &&
         ball.seq > start + 3 &&
@@ -237,6 +247,7 @@ try {
     mismatches ||
     unexpected ||
     over1000 ||
+    (env.CHECK_INTERVALS === "1" && intervals.some((ms) => ms > 3000)) ||
     latency[0] < 0 ||
     replayed < 2 * reconnect ||
     actual !== count * deliveries

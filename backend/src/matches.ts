@@ -22,7 +22,7 @@ const cursor = z.strictObject({
     .pipe(z.number().int().nonnegative())
     .default(0),
 });
-function checkId(id: unknown) {
+export function checkId(id: unknown) {
   if (id !== "demo") throw new HttpError(404, "Match not found");
 }
 

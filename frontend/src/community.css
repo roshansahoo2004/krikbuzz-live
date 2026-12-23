@@ -1,0 +1,96 @@
+.conversation,
+.recap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.conversation {
+  display: flex;
+  flex-direction: column;
+}
+.conversation form {
+  margin-top: auto;
+}
+.conversation label {
+  font-size: 14px;
+  font-weight: 650;
+}
+.messages {
+  height: 240px;
+  overflow: auto;
+  margin: 14px 0;
+  padding-right: 6px;
+}
+.messages article {
+  padding: 10px 0;
+  border-bottom: 1px solid #e3ebea;
+  font-size: 14px;
+}
+.messages article p {
+  margin: 3px 0;
+  color: #133640;
+  white-space: pre-wrap;
+}
+.messages time {
+  white-space: nowrap;
+  font-size: 12px;
+  color: #49606b;
+}
+.composer {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+.composer input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #adc4c6;
+  font-size: 16px;
+}
+.composer .action {
+  flex: none;
+  white-space: nowrap;
+  width: auto;
+  margin: 0;
+  padding: 10px 16px;
+}
+.suggestions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.suggestions button {
+  font-size: 13px;
+  border: 1px solid #b8d4d0;
+  border-radius: 14px;
+  padding: 7px 10px;
+  color: #00564d;
+  text-align: left;
+}
+.suggestions button:hover {
+  background: #eaffd1;
+}
+.answer {
+  margin: 14px 0;
+  background: #edf6f3;
+  border-left: 3px solid #0c7060;
+  border-radius: 6px;
+  padding: 14px;
+  font-size: 14px;
+}
+.answer p {
+  margin: 6px 0 0;
+  color: #133640;
+}
+.recap ul {
+  list-style: disc;
+  margin-left: 20px;
+  font-size: 14px;
+}
+.recap li::marker {
+  color: #00614e;
+}
+.recap li + li {
+  margin-top: 6px;
+}

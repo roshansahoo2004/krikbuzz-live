@@ -2,6 +2,7 @@
 
 AccioJob Full Stack Round 2, four-day assessment. Stay within the requested phase. Phases 1–4 cover foundations, authentication, simulation, WebSockets, the scoreboard, predictions and rankings. Preserve [the API contract](docs/API_CONTRACT.md), [architecture](docs/ARCHITECTURE.md) and [plan](docs/IMPLEMENTATION_PLAN.md). Update those documents with decisions as features land.
 
+- Phase 5 adds moderated chat and grounded AI. Keep server-only Groq credentials out of logs and Vite. Run controlled tests by default. Live checks consume quota and are opt-in. Moderate before insertion and fail closed. Create jobs in the ball transaction and run inference outside it. Never accept model-supplied SQL, raw commentary or numerical answers. Preserve the guest preview and updates=1 opt-in.
 - Take the Match lock before prediction writes. Settle only PENDING picks in the delivery transaction. Keep public competition invalidations separate from ball sequences. Never send bearer tokens or private history through public sockets.
 
 - Keep demo explicitly simulated. Use the pure cricket reducer and the shared transactional writer for every delivery. Preserve match-wide sequence numbers and all historical cycles. Never start background timers in the Express app factory.

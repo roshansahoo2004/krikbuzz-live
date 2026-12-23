@@ -141,6 +141,35 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+it("merges chat, commentary and summaries without advancing the delivery cursor", async () => {
+  const f = setup();
+  const stop = f.start();
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = f.latest();
+  socket.onopen();
+  const emit = (message: object) =>
+    socket.onmessage({ data: JSON.stringify({ matchId: "demo", ...message }) });
+  const chat = {
+    type: "chat",
+    message: { cycle: 1, id: "1", name: "fan", text: "Hi" },
+  };
+  emit(chat);
+  emit(chat);
+  emit({ type: "summary", cycle: 1, innings: 1 });
+  emit({ type: "commentary", seq: 41, source: "ai", commentary: "Early." });
+  expect(f.view().game?.seq).toBe(40);
+  expect(f.view().messages).toHaveLength(1);
+  expect(f.view().summaryVersion).toBe(1);
+  socket.send(ball(startInnings(), 41));
+  expect(f.view().game?.feed[0]?.commentary).toBe("Early.");
+  emit({ type: "commentary", seq: 41, source: "ai", commentary: "Latest." });
+  expect(f.view().game?.feed).toHaveLength(1);
+  expect(f.view().game?.feed[0]?.commentary).toBe("Latest.");
+  socket.onclose();
+  await vi.advanceTimersByTimeAsync(550);
+  expect(f.latest().url.searchParams.get("since")).toBe("41");
+  stop();
+});
 it("hands off the snapshot cursor, ignores stale handlers and replays after a gap", async () => {
   const f = setup();
   f.start()();

@@ -5,6 +5,8 @@ import {
   type scoreboard,
 } from "../../backend/src/cricket";
 export type Ball = {
+  commentary?: string;
+  source?: "ai" | "fallback";
   type: "ball";
   matchId: string;
   seq: number;
@@ -44,11 +46,28 @@ export type Game = { state: State; seq: number; feed: Ball[] };
 export type Status =
   "Connecting" | "Live" | "Reconnecting" | "Offline" | "Error";
 export type View = {
+  messages?: Chat[];
+  summaryVersion?: number;
+  connected?: number;
   status: Status;
   game?: Game;
   windowVersion?: number;
   boardVersion?: number;
 };
+export type Chat = {
+  id: string;
+  cycle: number;
+  name: string;
+  text: string;
+  createdAt: string;
+};
+export function mergeChat(a: Chat[], b: Chat[], cycle: number) {
+  const map = new Map<string, Chat>();
+  for (const m of [...a, ...b]) if (m.cycle === cycle) map.set(m.id, m);
+  return [...map.values()]
+    .sort((x, y) => Number(BigInt(x.id) - BigInt(y.id)))
+    .slice(-200);
+}
 export function restore(match: Snapshot, feed: Ball[]): Game {
   const {
     lastSeq,
@@ -112,6 +131,25 @@ export function apply(game: Game, ball: Ball): Game {
 
 const base = import.meta.env.VITE_API_URL || "";
 export function follow(render: (view: View) => void) {
+  let messages: Chat[] = [],
+    summaryVersion = 0,
+    connected = 0;
+  const lines = new Map<number, string>();
+  let reconcile: number | undefined;
+  function commentary(seq: number, text: string) {
+    if (!game || !Number.isSafeInteger(seq) || typeof text !== "string") return;
+    if (seq > game.seq) {
+      lines.set(seq, text);
+      if (lines.size > 32) lines.delete(lines.keys().next().value!);
+      return;
+    }
+    game = {
+      ...game,
+      feed: game.feed.map((b) =>
+        b.seq === seq ? { ...b, commentary: text, source: "ai" } : b,
+      ),
+    };
+  }
   let windowVersion = 0,
     boardVersion = 0;
   let game: Game | undefined;
@@ -122,10 +160,20 @@ export function follow(render: (view: View) => void) {
   let retries = 0,
     version = 0;
   function status(status: Status) {
-    render({ status, game, windowVersion, boardVersion });
+    render({
+      status,
+      game,
+      windowVersion,
+      boardVersion,
+      messages,
+      summaryVersion,
+      connected,
+    });
   }
   function cancel() {
     version++;
+    window.clearTimeout(reconcile);
+    lines.clear();
     window.clearTimeout(timer);
     window.clearTimeout(timeout);
     request?.abort();
@@ -195,8 +243,29 @@ export function follow(render: (view: View) => void) {
         timeout = window.setTimeout(retry, 12000);
       }
       watchdog();
+      // Recovery for commentary published during HTTP bootstrap or a Redis gap.
+      async function refreshLines() {
+        if (version !== current || !game) return;
+        try {
+          const response = await fetch(base + "/api/matches/demo/commentary", {
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!response.ok) throw Error();
+          const data = await response.json();
+          if (version !== current) return;
+          for (const ball of data.balls)
+            if (ball.source === "ai") commentary(ball.seq, ball.commentary);
+          status("Live");
+        } catch {
+          /* A failed refresh must not interrupt score delivery. */
+        }
+        if (version === current)
+          reconcile = window.setTimeout(refreshLines, 20000);
+      }
       ws.onopen = () => {
         if (version === current) {
+          connected++;
+          void refreshLines();
           windowVersion++;
           boardVersion++;
           status("Live");
@@ -211,6 +280,18 @@ export function follow(render: (view: View) => void) {
             if (message.matchId !== "demo") return;
             if (message.type === "prediction_window") windowVersion++;
             else if (message.type === "leaderboard_updated") boardVersion++;
+            else if (
+              message.type === "chat" &&
+              message.message.cycle >= game.state.cycle
+            )
+              messages = mergeChat(
+                messages,
+                [message.message],
+                message.message.cycle,
+              );
+            else if (message.type === "commentary" && message.source === "ai")
+              commentary(message.seq, message.commentary);
+            else if (message.type === "summary") summaryVersion++;
             else return;
             status("Live");
             return;
@@ -218,6 +299,11 @@ export function follow(render: (view: View) => void) {
           const next = apply(game, message);
           if (next === game) return;
           game = next;
+          const early = lines.get(game.seq);
+          if (early) {
+            lines.delete(game.seq);
+            commentary(game.seq, early);
+          }
           retries = 0;
           watchdog();
           status("Live");

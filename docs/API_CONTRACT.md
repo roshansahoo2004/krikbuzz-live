@@ -291,11 +291,83 @@ Use `/ws?matchId=demo&since=100&updates=1` to opt into two additional public tex
 
 The window signal follows a first attempt or innings closure. A leaderboard signal follows each over or innings closure, even if nobody picked that over. Refresh standings and authenticated history. The ball cursor never advances for these frames.
 
-## Reserved for future phases
+## Phase 5 chat and AI
 
 | Method and path            | Required behavior                                                                                                                      |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | POST /api/matches/:id/chat | Authenticated `{text}`. Limit 5 per user per 10 seconds. AI moderation returns 422 for abuse. Broadcast accepted messages in real time |
 | POST /api/matches/:id/ask  | `{question}` → `{answer}` grounded in deterministic database statistics, with refusal when unavailable                                 |
 
-Use one-based innings and over numbers. Resolve the active cycle on the server. The cursor is exclusive and starts at 0. Keep sequence values as JSON numbers within the safe integer range. Response bodies not specified by the assessment remain open until their phase.
+Use demo for :id. Both POST requests require application/json with exactly one string field, 1–300 UTF-16 units after trimming. No identity or role fields. No API key in the browser. Validation and authentication errors follow the existing error format. Invalid input returns 400, missing or rejected credentials 401 on protected routes, unsupported match 404, oversized JSON above 4 KiB 413, rejected chat 422, rate limit 429 with Retry-After in seconds, and unavailable required checks 503.
+
+### Chat
+
+POST /api/matches/demo/chat requires a verified Bearer token. Send `{"text":"What a brilliant boundary!"}`. Five validated attempts per authenticated user per rolling ten seconds across matches and processes, including attempts later rejected. The cycle is resolved after moderation at insertion. Success is 201 with the following shape. Values are illustrative.
+
+```json
+{
+  "message": {
+    "id": "51",
+    "cycle": 7,
+    "name": "Asha",
+    "text": "What a brilliant boundary!",
+    "createdAt": "2026-12-24T08:00:00.000Z"
+  }
+}
+```
+
+GET /api/matches/demo/chat is public. Returns 200 `{cycle,messages,nextBefore}` with the same message fields. The latest 30 approved messages in the active cycle are returned oldest first. Optional query parameters include cycle (positive integer), limit (1–50), before (exclusive positive decimal message ID). To fetch older messages keep cycle fixed and pass nextBefore until it is null. IDs are strings preserving PostgreSQL bigint precision. They have no relation to ball sequences.
+
+### Ask the Match
+
+POST /api/matches/demo/ask is public. Example request `{"question":"What is the current score?"}` returns 200 `{"answer":"India are 48/2 after 5.3 overs."}` for that snapshot. The X-Match-Seq header identifies the snapshot. Unavailable information returns 200 `{"answer":"That information is not available in the stored match data."}`. Thirty valid questions per rolling minute per client IP or IPv6 subnet. Trusted proxy configuration affects this identity.
+
+Player leaders by runs, wickets, sixes and fours cover the current match cycle including both innings. Ties list all joint leaders. Current score, rate, chase, extras, batters, bowler and balls remaining refer to the active innings. Last and highest-scoring over use completed overs of that innings. Compare teams during the chase. Previous winner uses the most recently completed cycle. Standard questions work without inference.
+
+### Delivery updates and summaries
+
+Every ball in history, simulation and WebSocket delivery now also has `commentary:string` and `source:"fallback"|"ai"`. Fallback is computed from the delivery. Only these two fields may change later. Public GET /api/matches/demo/commentary returns `{balls:[{seq,commentary,source:"ai"}]}` for completed lines among the latest 16 balls in descending order. GET /api/matches/demo/summaries returns `{enabled,askAvailable,summaries}` for the last two completed innings, newest first. Optional ?cycle=7 restricts to one cycle. Each summary has cycle, innings, battingTeam, highlights and source. Highlights are null until generated, then exactly three strings. enabled describes configuration and askAvailable also considers the local circuit breaker.
+
+Use **updates=1** on the existing WebSocket to receive these additional public updates alongside prediction signals. Default connections retain the ball-only contract.
+
+```json
+[
+  {
+    "type": "chat",
+    "matchId": "demo",
+    "message": {
+      "id": "51",
+      "cycle": 7,
+      "name": "Asha",
+      "text": "What a brilliant boundary!",
+      "createdAt": "2026-12-24T08:00:00.000Z"
+    }
+  },
+  {
+    "type": "commentary",
+    "matchId": "demo",
+    "seq": 1576,
+    "source": "ai",
+    "commentary": "FOUR from IND-2! IND 48/2."
+  },
+  {
+    "type": "summary",
+    "matchId": "demo",
+    "cycle": 7,
+    "innings": 1,
+    "battingTeam": "IND",
+    "source": "ai",
+    "highlights": [
+      "India finished on 160/6.",
+      "IND-2 leads with 62 runs.",
+      "Over 8 produced 18 runs."
+    ]
+  }
+]
+```
+
+Only type ball advances since. Commentary references an existing seq. Reconcile from HTTP after reconnect. Chat IDs and cycle/innings identify updates independently of delivery order.
+
+GET /api/matches/demo/ai-metrics requires ADMIN. It reports job counts by kind and status, including deferred commentary, and completionRate (done divided by all work, null when empty). Provider includes process counters, active requests, per-model circuits, recent task status and request token counts. For each model, usage includes local ceilings, Redis rolling estimates (rpm/rpd/tpm/tpd, delay and cooldowns in ms) and the most recent shared provider header observation if available. Reset times are Unix milliseconds. Null means unavailable. Estimates cover only processes sharing this Redis namespace.
+
+A rejected message returns 422. An unavailable or ambiguous chat safety check returns 503 with `{"error":"..."}` and Retry-After in whole seconds when a delay is known. No rejected or unverified message is stored. The independent five-attempt chat limit still returns 429.

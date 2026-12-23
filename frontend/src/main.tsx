@@ -3,6 +3,7 @@ import { AuthDialog, Brand, useSession, type Mode } from "./Auth";
 import { useGuestAccess } from "./guest";
 import { saveSession } from "./api";
 import { Competition } from "./Competition";
+import { Community } from "./Community";
 import { createRoot } from "react-dom/client";
 import { lineup, scoreboard, teams } from "../../backend/src/cricket";
 import { follow, type Ball, type Game, type View } from "./live";
@@ -226,7 +227,12 @@ function Score({ game, children }: { game: Game; children: ReactNode }) {
                     {b.bowler} to {b.batter}
                   </b>
                   <small>
-                    {badge(b)[2]}
+                    {b.commentary ?? badge(b)[2]}
+                    {b.source === "ai"
+                      ? " · AI"
+                      : b.source === "fallback"
+                        ? " · Score data"
+                        : ""}
                     {b.matchComplete
                       ? " · Match ended"
                       : b.inningsComplete
@@ -306,6 +312,12 @@ function App() {
           <Score game={view.game}>
             <Competition
               key={account?.user.id ?? "guest"}
+              view={view}
+              account={account}
+              prompt={() => setAuth("login")}
+            />
+            <Community
+              key={"community-" + (account?.user.id ?? "guest")}
               view={view}
               account={account}
               prompt={() => setAuth("login")}

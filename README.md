@@ -1,10 +1,55 @@
 # Krikbuzz Live
 
-AccioJob Full Stack Developer Round 2. The React scoreboard follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides authentication, history, predictions and standings. PostgreSQL owns the delivery log and scoring. Redis carries change notifications and distributed auth limits. **All matches, players, events and statistics are simulated.** No external cricket feed is used. Chat, Groq and final visual polish are future work.
+AccioJob Full Stack Developer Round 2. React follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides authentication, predictions, rankings, chat and grounded questions. PostgreSQL owns the delivery log, scoring, approved messages and AI jobs. Redis carries notifications and distributed limits. **All matches, players, events and statistics are simulated.**
+
+## Phase 5 setup
+
+Keep your existing ignored backend/.env. Add the following server settings once. Create a key in the [Groq console](https://console.groq.com/keys) and fill in the blank locally. Never use a VITE_ variable for it.
+
+```dotenv
+GROQ_API_KEY=
+GROQ_COMMENTARY_MODEL=openai/gpt-oss-20b
+GROQ_MODERATION_MODEL=openai/gpt-oss-safeguard-20b
+GROQ_ASK_MODEL=openai/gpt-oss-120b
+GROQ_SUMMARY_MODEL=openai/gpt-oss-120b
+AI_ENABLED=true
+AI_TIMEOUT_MS=8000
+AI_MAX_CONCURRENCY=2
+```
+
+From the project root with dependencies installed, apply the additive migration and start both applications.
+
+```powershell
+docker compose --env-file backend/.env up -d --wait
+npm.cmd run db:generate
+npm.cmd run db:deploy
+npm.cmd run dev
+```
+
+Open http://localhost:5173 in two windows. Ask for the current score and check the displayed overs. A question about tomorrow's winner should receive a refusal. Log in to chat and send a message. Check it appears once in both windows and after refresh. Submit six times within ten seconds and check the retry delay. Look for an in-place change from **Score data** to **AI** and a three-item summary when an innings ends.
+
+With AI disabled or no key, standard questions still work, chat fails closed, and new delivery and innings jobs wait in PostgreSQL. A key enables continuous requests including any backlog. Check [account limits](https://console.groq.com/settings/limits) and billing first. Set AI_ENABLED=false on every replica to pause inference. The free allowance cannot cover continuous commentary. See the [worker design and cost discussion](docs/ARCHITECTURE.md#phase-5-chat-and-grounded-ai).
+
+### Phase 5 verification
+
+Use local Compose, Node 24 and Chrome. Ordinary tests use controlled inference. The isolated browser check uses ports 4199 and 5199, accelerated simulation and a test-only HTTP double. The outage check uses compiled servers, ports 4100 and 4101, the normal schedule and stalled requests. Neither sends data to Groq.
+
+```powershell
+npm.cmd run build
+npm.cmd test
+$env:COMMUNITY_FLOW='1'
+node --env-file=backend/.env scripts/browser-check.mjs
+Remove-Item Env:COMMUNITY_FLOW
+node --env-file=backend/.env scripts/outage-load.mjs
+```
+
+For **opt-in live verification**, apply migrations, regenerate Prisma, build, and wait for one completed innings. Run `node --env-file=backend/.env scripts/groq-live.mjs`. Optional GROQ_CHECK_END_SEQ selects the last of three stored deliveries for comparison. The question still uses a current snapshot. The script shares Redis reservations with the backend, pauses new background admissions during the check and uses at most seven real completions. It reports model availability, each stage, token usage and cooldown timing independently. A failed stage produces a nonzero exit even when later checks pass. Verification never stores the test answers or chat messages.
+
+Use the same Redis service for every process sharing the Groq organization. The conservative free-plan limits in backend/src/quota.ts protect interactive calls. OpenAI GPT-OSS Safeguard has a separate moderation budget. Provider exhaustion can still cause HTTP 503. The simulator keeps advancing, preserving overflow on each ball with deterministic commentary. See [live measurements](docs/ARCHITECTURE.md#groq-reliability-check).
 
 ## Phase 4 fan competition
 
-Phase 3 installations need no new migration, environment variable or dependency. With the data services running, use `npm.cmd run dev` and open http://localhost:5173. New guests get 120 seconds to explore the scoreboard, feed, statistics and standings. The preview starts when the first match snapshot is ready. Refreshing or opening another tab on the same origin uses the original deadline.
+New guests get 120 seconds to explore the scoreboard, feed, statistics and standings. The preview starts when the first match snapshot is ready. Refreshing or opening another tab on the same origin uses the original deadline.
 
 1. Choose **Sign up** and enter a full name (shown publicly), email and matching passwords. Signup signs you in as a fan. **Log in** and the guest prediction prompt open the same dialog. Before expiry you can dismiss it with Escape or Close. After expiry the dialog opens on **Sign up** and requires authentication. The live score keeps updating behind it.
 2. Pick 0–5, 6–10 or 11+ runs for the displayed innings and over. Submit once. If the window moves, review the new target and pick again. The server locks the over on its first attempt, including a wide or no-ball.

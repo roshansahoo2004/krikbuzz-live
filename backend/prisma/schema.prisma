@@ -73,6 +73,7 @@ model Innings {
   endedAt     DateTime?
   balls       Ball[]
   predictions Prediction[]
+  summary     Json?
 
   @@id([matchId, cycle, number])
 }
@@ -107,11 +108,27 @@ model Ball {
   dismissedBatter String?
   fielder         String?
   commentary      String?
+  deferred        Boolean @default(false)
+  jobs            AiJob[]
   snapshot        Json?
   createdAt       DateTime    @default(now())
 
   @@id([matchId, seq])
   @@unique([matchId, cycle, innings, over, delivery])
+}
+
+model AiJob {
+  matchId  String
+  seq      BigInt
+  kind     String
+  ball     Ball     @relation(fields: [matchId, seq], references: [matchId, seq], onDelete: Restrict)
+  dueAt    DateTime @default(now()) @db.Timestamptz(3)
+  lease    String?  @db.Uuid
+  attempts Int      @default(0)
+  status   String   @default("pending")
+
+  @@id([matchId, seq, kind])
+  @@index([status, kind, dueAt])
 }
 
 model Prediction {

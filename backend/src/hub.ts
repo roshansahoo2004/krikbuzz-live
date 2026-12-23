@@ -243,6 +243,18 @@ export function attachHub(
   }, options.heartbeatMs ?? 20000);
   return {
     notify,
+    update(event: { matchId: string }) {
+      const room = rooms.get(event.matchId);
+      if (!room || closing) return;
+      const json = JSON.stringify(event);
+      const bytes = Buffer.byteLength(json);
+      for (const { ws, updates } of room.peers) {
+        if (!updates || ws.readyState !== WebSocket.OPEN) continue;
+        if (ws.bufferedAmount + bytes > (options.maxBuffered ?? 512 * 1024))
+          ws.terminate();
+        else ws.send(json);
+      }
+    },
     size: () => wss.clients.size,
     close() {
       closing = true;

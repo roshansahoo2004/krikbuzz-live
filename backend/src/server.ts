@@ -5,12 +5,24 @@ import { readConfig } from "./config.js";
 import { createServer } from "node:http";
 import { attachHub, historyStore } from "./hub.js";
 import { ballBus } from "./bus.js";
+import { Groq } from "./ai.js";
+import { Quota } from "./quota.js";
+import { worker } from "./jobs.js";
 
 const config = readConfig();
 const db = database(config.DATABASE_URL);
 const redis = redisClient(config.REDIS_URL);
 let hub: ReturnType<typeof attachHub> | undefined;
-const bus = ballBus(config.REDIS_URL, (id) => hub?.notify(id));
+const ai = new Groq(config, fetch, { quota: new Quota(redis) });
+const schema =
+  new URL(config.DATABASE_URL).searchParams.get("schema") ?? "public";
+const bus = ballBus(
+  config.REDIS_URL,
+  (id) => hub?.notify(id),
+  schema === "public" ? undefined : "krikbuzz:balls:demo:" + schema,
+  (e) => hub?.update(e),
+);
+let stopWorker: (() => Promise<void>) | undefined;
 const simulator = new Simulator(db, config.SIMULATOR_INTERVAL_MS, (ball) => {
   // Local load harness only. Measure after commit on the same monotonic clock as the clients.
   if (process.send && process.env.WS_TIMING === "1")
@@ -39,7 +51,7 @@ async function start() {
   await simulator.initialize();
   stage = "HTTP";
   const server = createServer(
-    createApp(config, db, redis, undefined, simulator),
+    createApp(config, db, redis, undefined, simulator, ai, bus.announce),
   );
   hub = attachHub(server, historyStore(db), { origins: config.CORS_ORIGINS });
   void bus
@@ -51,6 +63,12 @@ async function start() {
     console.log("Listening on port", config.PORT);
     if (process.env.WS_TIMING === "1") process.send?.({ ready: true });
     stop = simulator.start();
+    console.log(
+      ai.enabled
+        ? "Groq worker enabled"
+        : "Groq disabled or missing key. Chat fails closed. Commentary jobs wait.",
+    );
+    stopWorker = worker(db, ai, bus.announce);
   });
   server.once("error", () => {
     console.error("Could not listen on configured port");
@@ -59,9 +77,11 @@ async function start() {
   });
   const shutdown = () => {
     const stopped = stop?.();
+    const drained = stopWorker?.();
     const disconnected = hub?.close();
     server.close(async () => {
       await stopped;
+      await drained;
       await disconnected;
       await close();
     });

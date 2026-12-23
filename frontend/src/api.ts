@@ -9,6 +9,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly retryAfter = 0,
   ) {
     super(message);
   }
@@ -74,7 +75,9 @@ export async function api<T>(
   } = {},
 ): Promise<T> {
   const { auth, body, cycle, signal } = options;
-  const timeout = AbortSignal.timeout(8000);
+  const timeout = AbortSignal.timeout(
+    path.endsWith("/chat") || path.endsWith("/ask") ? 32000 : 8000,
+  );
   const response = await fetch(base + "/api/" + path, {
     method: body ? "POST" : "GET",
     redirect: "error",
@@ -89,7 +92,11 @@ export async function api<T>(
   if (response.status === 401 && auth && current === auth) saveSession(null);
   const data = await response.json().catch(() => null);
   if (!response.ok)
-    throw new ApiError(response.status, data?.error || "Request failed");
+    throw new ApiError(
+      response.status,
+      data?.error || "Request failed",
+      Number(response.headers?.get("Retry-After") || 0),
+    );
   if (!data) throw new ApiError(502, "Unexpected response");
   return data;
 }
