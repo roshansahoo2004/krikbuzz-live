@@ -1,6 +1,6 @@
 # Four-day implementation plan
 
-Phases 1 and 2 are implemented. Phase 3 begins with the committed delivery callback and persisted replay cursor. The remaining phases describe acceptance criteria.
+Phases 1–3 are implemented, including local 50-client and cross-instance replay verification. Phase 4 starts with predictions and leaderboard. Keep simultaneous submission and first-delivery tests in scope. The remaining phases describe acceptance criteria.
 
 1. **Day 1, foundation** — Workspaces, Compose and hosted setup, migrations, environment validation, health, signup, login, JWT and role middleware, secure admin seed, API integration tests.
 2. **Days 1–2, cricket engine and ball simulator** — Implement a deterministic reducer and single writer for demo. Cover extras, wickets, strike, overs, innings, match loops, rate calculations, sequence continuity after restart and concurrent writer attempts. Add match list, ordered ball history and admin-only simulation.

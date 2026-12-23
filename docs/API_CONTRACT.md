@@ -36,6 +36,8 @@ Returns 200 with a single snapshot from the active demo row. Example after a fir
       "cycle": 1,
       "innings": 1,
       "lastSeq": 1,
+      "attempts": 1,
+      "overRuns": 1,
       "scoreboard": {
         "battingTeam": "IND",
         "bowlingTeam": "AUS",
@@ -144,14 +146,23 @@ The ball describes participants before delivery. Its scoreboard describes that i
 
 Send a Bearer admin token and no body or an empty JSON object. Returns 200 with a single committed ball object matching the array element above. The server generates the outcome. Extra JSON fields return 400. Missing or invalid authentication returns 401 and a fan receives 403.
 
+## Phase 3 WebSocket protocol
+
+Open `ws://localhost:4000/ws?matchId=demo&since=0` or use the Vite proxy at port 5173. Use wss over HTTPS. The endpoint is public and read-only. Origin is checked against CORS_ORIGINS when present. Clients without an Origin header are supported. No authorization or subscription message is necessary.
+
+The exact path is /ws. Supply matchId once. Omitted since means zero. Supply at most one since value containing only decimal digits in the non-negative safe integer range. Invalid or extra parameters return 400, unknown paths or matches 404, disallowed browser origins 403 and a future WebSocket cursor 409. At capacity or during a database validation failure the upgrade returns 503. Unlike HTTP replay, a future cursor cannot subscribe until corrected.
+
+After HTTP 101, each text frame is a single delivery object matching the example inside the HTTP balls array, including all persisted fields. There is no wrapper, greeting or replay marker. The exclusive cursor advances across innings and cycles. A caught-up client waits for the next commit. Protocol ping and pong are handled separately from application frames. Client application messages close the connection with 1008.
+
+Load GET /api/matches first. Its lastSeq and score are one snapshot. attempts and overRuns track the in-progress over. Fetch recent history for display, dropping anything beyond lastSeq, and open /ws using that lastSeq. Apply only cursor + 1. Ignore earlier duplicates and reconnect from the last applied cursor on gaps. If state is lost, fetch a fresh snapshot. Never restore an isolated cursor. A disconnect can occur between receipt and application, so network delivery across connections is not exactly once.
+
 ## Reserved for future phases
 
-| Method and path                      | Required behavior                                                                                                                      |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| WebSocket /ws?matchId=demo&since=seq | Replay all missed balls once before live balls. Every delivery has `type:"ball"` and an increasing integer `seq`                       |
-| POST /api/matches/:id/predictions    | Authenticated `{innings,over,bucket}`. Accept only `"0-5"`, `"6-10"`, `"11+"`                                                          |
-| GET /api/matches/:id/leaderboard     | Rank fans by prediction points                                                                                                         |
-| POST /api/matches/:id/chat           | Authenticated `{text}`. Limit 5 per user per 10 seconds. AI moderation returns 422 for abuse. Broadcast accepted messages in real time |
-| POST /api/matches/:id/ask            | `{question}` → `{answer}` grounded in deterministic database statistics, with refusal when unavailable                                 |
+| Method and path                   | Required behavior                                                                                                                      |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| POST /api/matches/:id/predictions | Authenticated `{innings,over,bucket}`. Accept only `"0-5"`, `"6-10"`, `"11+"`                                                          |
+| GET /api/matches/:id/leaderboard  | Rank fans by prediction points                                                                                                         |
+| POST /api/matches/:id/chat        | Authenticated `{text}`. Limit 5 per user per 10 seconds. AI moderation returns 422 for abuse. Broadcast accepted messages in real time |
+| POST /api/matches/:id/ask         | `{question}` → `{answer}` grounded in deterministic database statistics, with refusal when unavailable                                 |
 
 Use one-based innings and over numbers. Resolve the active cycle on the server. The cursor is exclusive and starts at 0. Keep sequence values as JSON numbers within the safe integer range. Response bodies not specified by the assessment remain open until their phase.

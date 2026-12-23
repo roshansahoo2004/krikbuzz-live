@@ -1,1 +1,350 @@
 @import "tailwindcss";
+:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: #112b35;
+  background: #f3f6f6;
+  font-variant-numeric: tabular-nums;
+}
+.wrap {
+  max-width: 1050px;
+  width: 92%;
+  margin: auto;
+}
+header {
+  background: #0c2230;
+  color: white;
+}
+header .wrap {
+  height: 68px;
+}
+.brand {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+}
+.brand svg,
+.eyebrow,
+.players i {
+  color: #bafa66;
+}
+.status,
+.kicker,
+.eyebrow {
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffcf85;
+  letter-spacing: 1px;
+}
+.status:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 4px #ffffff12;
+}
+.Live {
+  color: #bafa66;
+}
+.title {
+  margin: 30px 0 22px;
+}
+.kicker,
+code,
+small,
+.metrics span,
+thead,
+.tabs button {
+  color: #536871;
+}
+h1 {
+  font-weight: 780;
+  font-size: clamp(26px, 4vw, 38px);
+  letter-spacing: -1.2px;
+  line-height: 1.2;
+  margin-top: 6px;
+}
+h1 span {
+  color: #788c92;
+  font-weight: 400;
+  font-size: 0.7em;
+}
+code {
+  font-size: 12px;
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(110deg, #103042 20%, #075458 98%);
+  color: white;
+  padding: 30px 4% 0;
+}
+.ground {
+  position: absolute;
+  height: 150%;
+  right: -3%;
+  top: -23%;
+  color: #74edce;
+  opacity: 0.21;
+}
+.score {
+  margin: 5px 0 15px;
+}
+.score strong {
+  font-size: clamp(64px, 11vw, 98px);
+  font-weight: 760;
+  line-height: 1.08;
+  letter-spacing: -0.06em;
+}
+.score strong span {
+  color: #84bab7;
+  font-weight: 400;
+  margin: 0 0.06em;
+}
+.score p {
+  font-size: 25px;
+  font-weight: 600;
+}
+.score small,
+.metrics span,
+.players small {
+  color: #c4dcdf;
+}
+.metrics div {
+  padding: 0 3%;
+  border-left: 1px solid #ffffff30;
+}
+.metrics div:first-child {
+  padding-left: 0;
+  border: none;
+}
+.metrics span,
+small {
+  display: block;
+  font-size: 13px;
+}
+.score small {
+  display: inline;
+  font-size: 18px;
+}
+.metrics b {
+  font-size: 21px;
+}
+.chase {
+  color: #bafa66;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.players {
+  margin-top: 22px;
+  padding: 16px 0;
+  border-top: 1px solid #ffffff30;
+}
+.players b {
+  font-size: 18px;
+}
+.players i {
+  font-style: normal;
+}
+.recent {
+  margin: 22px 0;
+}
+.recent small {
+  margin-left: auto;
+}
+.chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 750;
+  background: #dce9e9;
+  color: #19394a;
+}
+.dot {
+  background: #e5e9ed;
+  font-size: 18px;
+}
+.four {
+  background: #006a56;
+  color: white;
+}
+.six {
+  background: #5741bf;
+  color: white;
+}
+.wicket {
+  background: #c83350;
+  color: white;
+}
+.wide {
+  background: #ffe3aa;
+  color: #824d02;
+}
+.no-ball {
+  background: #cce5ff;
+  color: #094d8a;
+}
+.details {
+  padding-bottom: 48px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel {
+  border-radius: 16px;
+  background: white;
+  border: 1px solid #dee5e6;
+  overflow: hidden;
+}
+h2,
+.tabs button {
+  font-weight: 700;
+  font-size: 16px;
+}
+.feed-title,
+.tabs {
+  height: 56px;
+  border-bottom: 1px solid #e4e9ea;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 24px;
+}
+button {
+  cursor: pointer;
+}
+.tabs button {
+  height: 100%;
+  border-bottom: 3px solid transparent;
+}
+.tabs button[aria-pressed="true"] {
+  border-color: #08785d;
+  color: #05614c;
+}
+table {
+  width: 100%;
+  font-size: 14px;
+}
+td,
+th {
+  text-align: right;
+  padding: 12px 8px;
+}
+th:first-child {
+  text-align: left;
+  padding-left: 18px;
+}
+td:last-child,
+th:last-child {
+  padding-right: 18px;
+}
+thead {
+  font-size: 12px;
+  background: #f8fbfb;
+}
+.active {
+  background: #ecfaf3;
+  color: #066247;
+}
+.out {
+  color: #64707a;
+}
+.feed {
+  max-height: 552px;
+  overflow: auto;
+}
+.feed li {
+  padding: 14px 18px;
+  font-size: 14px;
+}
+.feed li + li,
+tr + tr {
+  border-top: 1px solid #eff2f3;
+}
+.feed small {
+  font-size: 12px;
+}
+.notice {
+  margin-top: 16px;
+  color: #844208;
+}
+.notice button {
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 3px solid #359ac4;
+  outline-offset: -3px;
+}
+@media (min-width: 768px) {
+  .details {
+    grid-template-columns: 1.28fr 1fr;
+  }
+}
+@media (max-width: 550px) {
+  header .wrap {
+    height: 58px;
+  }
+  .brand {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .status,
+  .eyebrow,
+  .kicker {
+    font-size: 10px;
+  }
+  .title {
+    margin: 22px 0 16px;
+  }
+  .hero {
+    padding: 20px 16px 0;
+    border-radius: 15px;
+  }
+  .ground {
+    right: -65%;
+    opacity: 0.12;
+  }
+  .players b,
+  .metrics b {
+    font-size: 16px;
+  }
+  .players small,
+  .metrics span {
+    font-size: 11px;
+  }
+  .players {
+    padding: 12px 0;
+    margin-top: 16px;
+  }
+  .chip {
+    min-width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+  .recent {
+    gap: 8px;
+    margin: 16px 0;
+  }
+  h2,
+  .tabs button {
+    font-size: 14px;
+  }
+  td,
+  th {
+    padding: 12px 4px;
+    font-size: 13px;
+  }
+  .feed li {
+    padding: 12px;
+    font-size: 13px;
+  }
+}

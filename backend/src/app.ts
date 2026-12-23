@@ -12,15 +12,21 @@ import { matches } from "./matches.js";
 import { Simulator } from "./simulator.js";
 
 export function redisClient(url: string) {
+  let connected = false;
   const client = createClient({
     url,
     disableOfflineQueue: true,
     socket: {
       reconnectStrategy: (attempt) =>
-        attempt >= 5 ? false : Math.min(1000, 100 * (attempt + 1)),
+        !connected && attempt >= 5
+          ? false
+          : Math.min(3000, 100 * (attempt + 1)),
     },
   });
   client.on("error", () => console.error("Redis connection error"));
+  client.on("ready", () => {
+    connected = true;
+  });
   return client;
 }
 export function createApp(

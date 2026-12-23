@@ -33,6 +33,8 @@ export function matchView(match: Match) {
     cycle: state.cycle,
     innings: state.innings,
     lastSeq: sequence(match.lastSeq),
+    attempts: state.attempts,
+    overRuns: state.overRuns,
     scoreboard: scoreboard(state),
     ...lineup(state),
     previousResult: state.previousResult,

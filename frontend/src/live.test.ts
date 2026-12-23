@@ -1,0 +1,158 @@
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  lineup,
+  score,
+  scoreboard,
+  startInnings,
+  type State,
+  type Outcome,
+} from "../../backend/src/cricket";
+import { apply, follow, restore, type Ball, type View } from "./live";
+
+function fixture(state = startInnings(), lastSeq = 40) {
+  return {
+    id: "demo",
+    ...state,
+    ...lineup(state),
+    scoreboard: scoreboard(state),
+    lastSeq,
+  };
+}
+function ball(
+  state: State,
+  seq: number,
+  event: Outcome = { kind: "legal", runs: 1 },
+): Ball {
+  const { ball, snapshot } = score(state, event);
+  return {
+    type: "ball",
+    seq,
+    matchId: "demo",
+    ...ball,
+    ...snapshot,
+    batter: ball.striker,
+    batRuns: ball.batRuns as Ball["batRuns"],
+    completedRuns: snapshot.completedRuns as Ball["completedRuns"],
+    extras: { wides: ball.wides, noBalls: ball.noBalls },
+    totalRuns: ball.batRuns + ball.wides + ball.noBalls,
+    wicket: ball.wicketKind ? { kind: ball.wicketKind } : null,
+  };
+}
+it("applies a score once and rejects gaps without moving the cursor", () => {
+  const game = restore(fixture(), []);
+  const one = ball(game.state, 41);
+  const next = apply(game, one);
+  expect(next.state.runs).toBe(1);
+  expect(next.state.striker).toBe("IND-2");
+  expect(apply(next, one)).toBe(next);
+  expect(() => apply(next, ball(next.state, 43))).toThrow("Sequence gap");
+  expect(next.seq).toBe(41);
+});
+it("advances to the chase and the next cycle using the same reducer", () => {
+  let game = restore(fixture(), []);
+  for (let n = 41; n <= 50; n++)
+    game = apply(
+      game,
+      ball(game.state, n, { kind: "wicket", dismissal: "LBW" }),
+    );
+  expect(game.state).toMatchObject({ target: 1, innings: 2 });
+  game = apply(game, ball(game.state, 51));
+  expect(game.state).toMatchObject({
+    cycle: 2,
+    innings: 1,
+    runs: 0,
+    previousResult: { winner: "AUS" },
+  });
+});
+
+class Socket {
+  static active: Socket[] = [];
+  closed = false;
+  onopen = () => {};
+  onclose = () => {};
+  onmessage: (event: { data: string }) => void = () => {};
+  constructor(public url: URL) {
+    Socket.active.push(this);
+  }
+  close() {
+    this.closed = true;
+  }
+  send(ball: Ball) {
+    this.onmessage({ data: JSON.stringify(ball) });
+  }
+}
+function setup() {
+  vi.useFakeTimers();
+  Socket.active = [];
+  const events = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+  vi.stubGlobal("window", events);
+  vi.stubGlobal("location", {
+    href: "https://example.org",
+    protocol: "https:",
+  });
+  vi.stubGlobal("navigator", { onLine: true });
+  vi.stubGlobal("WebSocket", Socket);
+  const later = ball(startInnings(), 41);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => ({
+      ok: true,
+      json: async () =>
+        path.includes("since") ? { balls: [later] } : { matches: [fixture()] },
+    })),
+  );
+  let view: View = { status: "Connecting" };
+  const start = () =>
+    follow((next) => {
+      view = next;
+    });
+  return {
+    events,
+    start,
+    view: () => view,
+    latest: () => Socket.active.at(-1)!,
+  };
+}
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+it("hands off the snapshot cursor, ignores stale handlers and replays after a gap", async () => {
+  const f = setup();
+  f.start()();
+  const stop = f.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(Socket.active.length).toBe(1);
+  const first = f.latest();
+  expect(first.url.protocol).toBe("wss:");
+  expect(first.url.searchParams.get("since")).toBe("40");
+  expect(f.view().game?.feed).toHaveLength(0);
+  first.onopen();
+  first.send(ball(startInnings(), 41));
+  first.send(ball(startInnings(), 43));
+  expect(f.view().status).toBe("Reconnecting");
+  expect(first.closed).toBe(true);
+  await vi.advanceTimersByTimeAsync(450);
+  expect(f.latest().url.searchParams.get("since")).toBe("41");
+  first.onopen();
+  expect(f.view().status).not.toBe("Live");
+  f.latest().onopen();
+  expect(f.view().status).toBe("Live");
+  stop();
+  expect(f.latest().closed).toBe(true);
+});
+it("suspends while offline and removes listeners and retry timers", async () => {
+  const f = setup();
+  const stop = f.start();
+  await vi.advanceTimersByTimeAsync(0);
+  f.events.dispatchEvent(new Event("offline"));
+  expect(f.view().status).toBe("Offline");
+  expect(f.latest().closed).toBe(true);
+  f.events.dispatchEvent(new Event("online"));
+  expect(Socket.active).toHaveLength(2);
+  f.latest().onclose();
+  stop();
+  f.events.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(Socket.active).toHaveLength(2);
+});

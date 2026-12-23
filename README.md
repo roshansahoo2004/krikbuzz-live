@@ -1,6 +1,21 @@
 # Krikbuzz Live
 
-AccioJob Full Stack Developer Round 2. Phases 1 and 2 include a React/Vite/Tailwind health screen, Express authentication, PostgreSQL migrations, a Redis-backed auth limit and the persistent India vs Australia T20 simulator. **All matches, players, events and statistics are simulated.** No external cricket feed is used. Live WebSockets, predictions, chat, Groq and the full match UI are future work.
+AccioJob Full Stack Developer Round 2. The React scoreboard follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides auth and history, PostgreSQL owns the delivery log and Redis carries change notifications and distributed auth limits. **All matches, players, events and statistics are simulated.** No external cricket feed is used. Predictions, chat, Groq and final visual polish are future work.
+
+## Upgrading from Phase 2
+
+Use Node 24.13 and npm 11. Stop any old development processes before installing. Phase 3 needs no schema change. Keep your existing backend/.env.
+
+```powershell
+docker compose --env-file backend/.env up -d --wait
+npm.cmd ci
+npm.cmd run db:deploy
+npm.cmd run dev
+```
+
+Open http://localhost:5173. Watch the live indicator, sequence, score, recent balls and feed change. Switch between batting and bowling. In browser developer tools, inspect the /ws frames under Network. Select Offline for six seconds and then restore the network. Check that the browser reconnects from the previous sequence and applies the intervening balls. Compare the feed to the public history endpoint. Try a narrow viewport and keyboard tab navigation. See [the protocol](docs/API_CONTRACT.md) and [the technical walkthrough](docs/ARCHITECTURE.md).
+
+Vite proxies /api and /ws to port 4000. Use the exact frontend origin configured in backend CORS_ORIGINS. For production serve frontend/dist over HTTPS, forward /api and /ws to the same backend pool with HTTP/1.1 Upgrade and Connection headers, and configure an idle timeout above the heartbeat interval (e.g. 60 seconds). For separate hosts set VITE_API_URL to an origin without trailing slash and VITE_WS_URL to the full wss://host/ws endpoint before building. See frontend/.env.example. Set CORS_ORIGINS to the production page origin. These frontend values are public.
 
 ## Upgrading from Phase 1
 
@@ -13,7 +28,7 @@ npm.cmd run db:generate
 npm.cmd run dev
 ```
 
-The backend opens or resumes demo automatically. The shared delivery interval defaults to 2000 ms. Set SIMULATOR_INTERVAL_MS in backend/.env for testing (50–2500 ms, same value on all replicas). Wait for the listening log. The health screen retries up to five times during startup. If it reports failure, inspect the PostgreSQL, Redis and demo startup logs and check port 4000.
+The backend opens or resumes demo automatically. The shared delivery interval defaults to 2000 ms. Set SIMULATOR_INTERVAL_MS in backend/.env for testing (50–2500 ms, same value on all replicas). Wait for the listening log. The scoreboard retries with backoff and shows an error after five failures. Check PostgreSQL, Redis, demo startup logs and port 4000.
 
 ```powershell
 $base = 'http://localhost:4000/api'
@@ -72,7 +87,30 @@ npm run build
 npm audit
 ```
 
-Tests require a migrated development PostgreSQL database and Redis. Use isolated development credentials. Supertest exercises Express with real services, temporary random accounts and expiring Redis keys. The match suite creates, migrates and removes its own random PostgreSQL schema and requires schema creation privileges. It never resets the development match. The test-only admin route is absent from the application. Avoid running the suite against production.
+Tests require a migrated development PostgreSQL database and Redis. Use isolated development credentials. Supertest exercises Express with real services, temporary random accounts and expiring Redis keys. Match and hub tests create and remove private random schemas and need schema creation privileges. The Redis interruption test uses CLIENT LIST and CLIENT KILL against its own uniquely named subscriber. Use local Compose for these tests. The test-only admin route is absent from the application. Avoid running the suite against production.
+
+## Browser check
+
+With Google Chrome installed and ports 4000 and 5173 free, run `npm run build` then `node --env-file=backend/.env scripts/browser-check.mjs` from the root. Use local Compose and the default Vite endpoints. The Playwright check uses an accelerated simulator in its own temporary PostgreSQL schema. It verifies updates, mobile layout, the bowling table, offline recovery, the chase and a fresh cycle. Screenshots go to the ignored .local directory.
+
+## WebSocket load checks
+
+Run from a fresh PowerShell session with Docker services running, ports 4000 and 4001 free and no other simulator using this database. Local mode starts and stops the compiled servers and measures post-commit latency on one host. It appends normal simulated history. The default is 50 clients and 10 deliveries per run.
+
+```powershell
+npm.cmd run build
+$env:LOCAL = '1'
+npm.cmd run load
+$env:WS_URL = 'ws://127.0.0.1:4000/ws,ws://127.0.0.1:4001/ws'
+npm.cmd run load
+$env:RECONNECT = '10'
+$env:FAILOVER = '1'
+npm.cmd run load
+```
+
+The third run disconnects 10 clients after three deliveries. After two further commits it reconnects them to the other instance. The script checks every expected payload against HTTP history and measures live messages separately from replay. A separate probe then stops the last writer and checks three more sequences on the survivor. See [measured results](docs/ARCHITECTURE.md).
+
+For an existing deployment use a fresh shell without LOCAL. Configure HTTP_URL (origin), WS_URL (one or comma-separated full endpoints), MATCH_ID (demo), CLIENTS, DELIVERIES, TIMEOUT_MS and RECONNECT (number of clients, default zero). Use at least seven deliveries for reconnect tests. Remote mode uses the database event timestamp sampled inside the write transaction, so it includes remaining commit work. Synchronize hosts and set CLOCK_OFFSET_MS to client clock minus database clock if independently measured. Discard remote timing results if clocks drift. A negative sample fails the check. Counts and ordering are independent of wall clocks.
 
 npm ci generates the Prisma client. After editing the schema use `npm run db:generate`. Create development migrations from backend with `npx prisma migrate dev --name descriptive_name` on a disposable development database with shadow database access. Inspect the SQL for custom checks and partial indexes before applying. Use `npm run db:deploy` for committed migrations. Keep the root effect and mysql2 overrides until the Prisma CLI pins patched versions. Recheck npm audit and Prisma commands when upgrading.
 
