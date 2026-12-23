@@ -8,6 +8,8 @@ import type { readConfig } from "./config.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { authRouter } from "./auth.js";
 import { errorHandler } from "./errors.js";
+import { matches } from "./matches.js";
+import { Simulator } from "./simulator.js";
 
 export function redisClient(url: string) {
   const client = createClient({
@@ -26,6 +28,7 @@ export function createApp(
   db: PrismaClient,
   redis: ReturnType<typeof redisClient>,
   prefix = "krikbuzz:auth:",
+  simulator = new Simulator(db, config.SIMULATOR_INTERVAL_MS),
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -54,6 +57,7 @@ export function createApp(
     },
     authRouter(db, config.JWT_SECRET),
   );
+  app.use("/api/matches", matches(db, config.JWT_SECRET, simulator));
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });

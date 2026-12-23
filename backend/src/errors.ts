@@ -21,7 +21,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     });
   if (
     err instanceof Prisma.PrismaClientKnownRequestError &&
-    err.code === "P2002"
+    err.code === "P2002" &&
+    err.meta?.modelName === "User"
   )
     return res.status(409).json({ error: "Email already registered" });
   if (err?.type === "entity.parse.failed")

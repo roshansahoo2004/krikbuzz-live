@@ -1,6 +1,9 @@
 # Krikbuzz Live development rules
 
-AccioJob Full Stack Round 2, four-day assessment. Stay within the requested phase. Phase 1 covers workspaces, services, schema, health and authentication only. Preserve [the API contract](docs/API_CONTRACT.md), [architecture](docs/ARCHITECTURE.md) and [plan](docs/IMPLEMENTATION_PLAN.md). Update those documents with decisions as features land.
+AccioJob Full Stack Round 2, four-day assessment. Stay within the requested phase. Phases 1 and 2 cover foundations, authentication and simulated matches. Preserve [the API contract](docs/API_CONTRACT.md), [architecture](docs/ARCHITECTURE.md) and [plan](docs/IMPLEMENTATION_PLAN.md). Update those documents with decisions as features land.
+
+- Keep demo explicitly simulated. Use the pure cricket reducer and the shared transactional writer for every delivery. Preserve match-wide sequence numbers and all historical cycles. Never start background timers in the Express app factory.
+- Keep the shared PostgreSQL deadline check under the match lock. Use CommittedBall and ballView for Phase 3. Publish only after commit and reconcile against durable history.
 
 - Use npm workspaces, strict TypeScript and ESM. Keep backend imports compatible with compiled Node (.js extensions). Use React, Vite and Tailwind for mobile-first accessible interfaces.
 - Validate boundary input and environment with Zod. Never expose secrets, password hashes or raw exceptions. Keep real env files ignored. Signup is FAN only. Guard admin actions with verified JWT and current database role.

@@ -1,6 +1,35 @@
 # Krikbuzz Live
 
-AccioJob Full Stack Developer Round 2. Phase 1 includes a React/Vite/Tailwind health screen, Express authentication, PostgreSQL migrations and a Redis-backed auth limit. Scores, simulator, WebSockets, predictions, chat and Groq are scheduled for later phases.
+AccioJob Full Stack Developer Round 2. Phases 1 and 2 include a React/Vite/Tailwind health screen, Express authentication, PostgreSQL migrations, a Redis-backed auth limit and the persistent India vs Australia T20 simulator. **All matches, players, events and statistics are simulated.** No external cricket feed is used. Live WebSockets, predictions, chat, Groq and the full match UI are future work.
+
+## Upgrading from Phase 1
+
+Start the existing data services, apply migration 0002 and regenerate the client. Keep your existing backend/.env and volume.
+
+```powershell
+docker compose --env-file backend/.env up -d --wait
+npm.cmd run db:deploy
+npm.cmd run db:generate
+npm.cmd run dev
+```
+
+The backend opens or resumes demo automatically. The shared delivery interval defaults to 2000 ms. Set SIMULATOR_INTERVAL_MS in backend/.env for testing (50–2500 ms, same value on all replicas). Wait for the listening log. The health screen retries up to five times during startup. If it reports failure, inspect the PostgreSQL, Redis and demo startup logs and check port 4000.
+
+```powershell
+$base = 'http://localhost:4000/api'
+Invoke-RestMethod "$base/health"
+$match = (Invoke-RestMethod "$base/matches").matches[0]
+$match.scoreboard
+Start-Sleep -Seconds 5
+(Invoke-RestMethod "$base/matches/demo/balls?since=$($match.lastSeq)").balls
+# Use an existing seeded admin for the next commands.
+$credential = Get-Credential -Message 'Enter the admin email and password'
+$body = @{email=$credential.UserName; password=$credential.GetNetworkCredential().Password} | ConvertTo-Json
+$auth = Invoke-RestMethod "$base/auth/login" -Method Post -ContentType 'application/json' -Body $body
+Invoke-RestMethod "$base/matches/demo/simulate" -Method Post -Headers @{Authorization="Bearer $($auth.token)"}
+```
+
+Restart npm run dev and repeat the cursor request to verify continuity. History grows continuously. Prefer an incremental cursor over downloading all deliveries. See the API contract for examples.
 
 ## Local setup
 
@@ -43,7 +72,7 @@ npm run build
 npm audit
 ```
 
-Tests require a migrated development PostgreSQL database and Redis. Use isolated development credentials. Supertest exercises Express with real services, temporary random accounts and expiring Redis keys. The test-only admin route is absent from the application. Avoid running the suite against production.
+Tests require a migrated development PostgreSQL database and Redis. Use isolated development credentials. Supertest exercises Express with real services, temporary random accounts and expiring Redis keys. The match suite creates, migrates and removes its own random PostgreSQL schema and requires schema creation privileges. It never resets the development match. The test-only admin route is absent from the application. Avoid running the suite against production.
 
 npm ci generates the Prisma client. After editing the schema use `npm run db:generate`. Create development migrations from backend with `npx prisma migrate dev --name descriptive_name` on a disposable development database with shadow database access. Inspect the SQL for custom checks and partial indexes before applying. Use `npm run db:deploy` for committed migrations. Keep the root effect and mysql2 overrides until the Prisma CLI pins patched versions. Recheck npm audit and Prisma commands when upgrading.
 
