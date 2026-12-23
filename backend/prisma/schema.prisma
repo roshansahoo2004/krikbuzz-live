@@ -1,0 +1,146 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  FAN
+  ADMIN
+}
+
+enum Bucket {
+  LOW    @map("0-5")
+  MEDIUM @map("6-10")
+  HIGH   @map("11+")
+}
+
+enum PredictionStatus {
+  PENDING
+  SETTLED
+  VOID
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  email        String        @unique @db.VarChar(254)
+  name         String        @db.VarChar(80)
+  passwordHash String
+  role         Role          @default(FAN)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  predictions  Prediction[]
+  messages     ChatMessage[]
+}
+
+model Match {
+  id        String       @id
+  teamA     String
+  teamB     String
+  lastSeq   BigInt       @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  cycles    MatchCycle[]
+}
+
+model MatchCycle {
+  matchId   String
+  cycle     Int
+  match     Match         @relation(fields: [matchId], references: [id], onDelete: Restrict)
+  startedAt DateTime      @default(now())
+  endedAt   DateTime?
+  innings   Innings[]
+  messages  ChatMessage[]
+
+  @@id([matchId, cycle])
+}
+
+model Innings {
+  matchId     String
+  cycle       Int
+  number      Int
+  matchCycle  MatchCycle   @relation(fields: [matchId, cycle], references: [matchId, cycle], onDelete: Restrict)
+  battingTeam String
+  bowlingTeam String
+  startedAt   DateTime     @default(now())
+  endedAt     DateTime?
+  balls       Ball[]
+  predictions Prediction[]
+
+  @@id([matchId, cycle, number])
+}
+
+enum WicketKind {
+  BOWLED
+  CAUGHT
+  LBW
+  RUN_OUT
+  STUMPED
+  HIT_WICKET
+}
+
+model Ball {
+  matchId         String
+  seq             BigInt
+  cycle           Int
+  innings         Int
+  period          Innings     @relation(fields: [matchId, cycle, innings], references: [matchId, cycle, number], onDelete: Restrict)
+  over            Int
+  delivery        Int
+  striker         String
+  nonStriker      String
+  bowler          String
+  batRuns         Int
+  wides           Int         @default(0)
+  noBalls         Int         @default(0)
+  byes            Int         @default(0)
+  legByes         Int         @default(0)
+  isLegal         Boolean
+  wicketKind      WicketKind?
+  dismissedBatter String?
+  fielder         String?
+  commentary      String?
+  createdAt       DateTime    @default(now())
+
+  @@id([matchId, seq])
+  @@unique([matchId, cycle, innings, over, delivery])
+}
+
+model Prediction {
+  userId     String           @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  matchId    String
+  cycle      Int
+  innings    Int
+  period     Innings          @relation(fields: [matchId, cycle, innings], references: [matchId, cycle, number], onDelete: Restrict)
+  over       Int
+  bucket     Bucket
+  status     PredictionStatus @default(PENDING)
+  actualRuns Int?
+  points     Int              @default(0)
+  settledAt  DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@id([userId, matchId, cycle, innings, over])
+  @@index([matchId, cycle, innings, over, status])
+  @@index([matchId, cycle, status, userId, points])
+}
+
+model ChatMessage {
+  id         BigInt     @id @default(autoincrement())
+  matchId    String
+  cycle      Int
+  matchCycle MatchCycle @relation(fields: [matchId, cycle], references: [matchId, cycle], onDelete: Restrict)
+  userId     String     @db.Uuid
+  user       User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  text       String     @db.VarChar(500)
+  createdAt  DateTime   @default(now())
+
+  @@index([matchId, cycle, id])
+  @@index([userId, createdAt])
+}
