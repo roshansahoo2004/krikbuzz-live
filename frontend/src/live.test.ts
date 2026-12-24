@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  currentAttack,
   lineup,
   score,
   scoreboard,
@@ -47,6 +48,25 @@ it("applies a score once and rejects gaps without moving the cursor", () => {
   expect(apply(next, one)).toBe(next);
   expect(() => apply(next, ball(next.state, 43))).toThrow("Sequence gap");
   expect(next.seq).toBe(41);
+});
+it("replays the original bowler and switches only for the scheduled replacement", () => {
+  const old = startInnings();
+  old.bowler = old.bowling[0]!.player = "AUS-7";
+  const game = apply(restore(fixture(old), []), ball(old, 41));
+  const fresh = ball(currentAttack(game.state), 42);
+  expect(() => apply(game, { ...fresh, bowler: "AUS-8" })).toThrow(
+    "Inconsistent score",
+  );
+  const updated = apply(game, fresh);
+  expect(updated.feed.map((b) => b.bowler)).toEqual(["AUS-5", "AUS-7"]);
+  expect(
+    updated.state.bowling
+      .filter((row) => row.legalBalls)
+      .map((row) => [row.player, row.runs]),
+  ).toEqual([
+    ["AUS-5", 1],
+    ["AUS-7", 1],
+  ]);
 });
 it("advances to the chase and the next cycle using the same reducer", () => {
   let game = restore(fixture(), []);
@@ -156,6 +176,8 @@ it("merges chat, commentary and summaries without advancing the delivery cursor"
   emit(chat);
   emit(chat);
   emit({ type: "summary", cycle: 1, innings: 1 });
+  emit({ type: "commentary", seq: 8, source: "ai", commentary: "Archived." });
+  expect(f.view().game?.archivedLines?.get(8)).toBe("Archived.");
   emit({ type: "commentary", seq: 41, source: "ai", commentary: "Early." });
   expect(f.view().game?.seq).toBe(40);
   expect(f.view().messages).toHaveLength(1);

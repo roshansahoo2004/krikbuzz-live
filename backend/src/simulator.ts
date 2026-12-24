@@ -7,6 +7,7 @@ import type {
   Prisma,
 } from "./generated/prisma/client.js";
 import {
+  currentAttack,
   draw,
   lineup,
   score,
@@ -23,9 +24,14 @@ export function sequence(value: bigint) {
   return seq;
 }
 
-export function matchView(match: Match) {
+function activeState(match: Pick<Match, "state">) {
   const state = match.state as State | null;
   if (!state) throw new Error("Missing match state");
+  return currentAttack(state);
+}
+
+export function matchView(match: Match) {
+  const state = activeState(match);
   return {
     id: match.id,
     simulated: true,
@@ -162,8 +168,7 @@ export class Simulator {
           where: { id: matchId },
         });
         if (mode === "scheduled" && match.nextDueAt > now) return null;
-        const state = match.state as State | null;
-        if (!state) throw new Error("Missing match state");
+        const state = activeState(match);
         const { cycle, innings: number } = state;
         await tx.innings.findFirstOrThrow({
           where: {

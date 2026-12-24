@@ -11,6 +11,7 @@ import {
   leaderboard,
   personal,
   readWindow,
+  resolveCycle,
   submit,
 } from "./predictions.js";
 
@@ -74,6 +75,36 @@ export function matches(
     res.end("]}");
   });
   const auth = authenticate(db, secret);
+  // Independent of replay. This read cannot advance a WebSocket cursor.
+  routes.get("/:id/archive", async (req, res) => {
+    checkId(req.params.id);
+    const q = cycleQuery
+      .extend({
+        before: z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .transform(Number)
+          .pipe(z.int().positive())
+          .optional(),
+      })
+      .parse(req.query);
+    const cycle = await resolveCycle(db, "demo", q.cycle);
+    const rows = await db.ball.findMany({
+      where: {
+        matchId: "demo",
+        cycle,
+        seq: q.before ? { lt: BigInt(q.before) } : undefined,
+      },
+      orderBy: { seq: "desc" },
+      take: 129,
+    });
+    const balls = rows.slice(0, 128).reverse().map(ballView);
+    res.json({
+      cycle,
+      balls,
+      nextBefore: rows.length > 128 ? balls[0]!.seq : null,
+    });
+  });
   routes.get(
     "/:id/predictions/window",
     (req, res, next) =>

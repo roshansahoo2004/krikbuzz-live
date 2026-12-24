@@ -47,8 +47,8 @@ url.searchParams.set("schema", schema);
 let browser, vite;
 const preview = process.env.PREVIEW_FLOW === "1";
 const fans = community || preview || process.env.FAN_FLOW === "1";
-const apiPort = fans ? 4199 : 4000;
-const pagePort = fans ? 5199 : 5173;
+const apiPort = fans ? 4199 : 4201;
+const pagePort = fans ? 5199 : 5201;
 const origin = "http://127.0.0.1:" + pagePort;
 await db.$executeRawUnsafe('CREATE SCHEMA "' + schema + '"');
 try {
@@ -59,7 +59,13 @@ try {
   );
   await boot(apiPort, {
     DATABASE_URL: url.href,
-    SIMULATOR_INTERVAL_MS: community ? "300" : fans ? "2000" : "85",
+    SIMULATOR_INTERVAL_MS: community
+      ? "300"
+      : fans
+        ? "2000"
+        : process.env.UI_FLOW
+          ? "170"
+          : "85",
     AI_ENABLED: community ? "true" : "false",
     GROQ_API_KEY: community ? randomUUID() : "",
     ...(community
@@ -115,7 +121,10 @@ try {
   const first = await report();
   console.log(first);
   assert(!first.overflow);
-  if (community) {
+  if (process.env.UI_FLOW === "1") {
+    const { checkUI } = await import("./ui-check.mjs");
+    await checkUI(page, origin);
+  } else if (community) {
     await communityCheck(page, origin);
   } else if (preview) {
     await checkPreview(page, origin);
@@ -136,13 +145,14 @@ try {
     await button("Show password").click();
     await button("Hide password").click();
     await button("Create account").click();
+    await button("Profile").click();
     await button("Log out").click();
     await dialog.waitFor();
     await credentials();
     await dialog.getByRole("button", { name: "Log in", exact: true }).click();
-    await button("Log out").waitFor();
+    await button("Profile").waitFor();
     await page.reload();
-    await button("Log out").waitFor();
+    await button("Profile").waitFor();
     await page.locator(".Live").waitFor();
     await button("6–10 runs").click();
     const reply = page.waitForResponse(
@@ -180,6 +190,7 @@ try {
     assert(!(await report()).overflow);
     await page.setViewportSize({ width: 1250, height: 940 });
     await page.screenshot({ path: ".local/leaderboard.png" });
+    await button("Profile").click();
     await button("Log out").click();
     await dialog.waitFor();
     await page.keyboard.press("Escape");
@@ -194,8 +205,49 @@ try {
     console.log("recovered, signed out, private history cleared");
   } else {
     await page.screenshot({ path: ".local/score.png" });
-    await page.getByText("Bowling", { exact: true }).click();
-    assert.equal(await page.locator("tbody tr").count(), 5);
+    await page.getByRole("button", { name: "Navigation" }).click();
+    await page.getByRole("link", { name: "Scorecard", exact: true }).click();
+    const india = page.locator(".tabs button").filter({ hasText: "India" });
+    const australia = page
+      .locator(".tabs button")
+      .filter({ hasText: "Australia" });
+    const bowling = page.getByRole("table", {
+      name: "Bowling statistics",
+      exact: true,
+    });
+    await india.focus();
+    await page.keyboard.press("Tab");
+    assert(
+      await australia.evaluate(
+        (el) => el === globalThis.document.activeElement,
+      ),
+    );
+    await page.keyboard.press("Enter");
+    await page.getByText("Australia Playing XI").waitFor();
+    const xi = page.locator(".playing-xi tbody");
+    assert.equal(await xi.getByText("Yet to bat").count(), 11);
+    assert.equal(await xi.getByText("—").count(), 55);
+    await xi.getByText("Wicketkeeper").waitFor();
+    await bowling.getByText(/Marcus Stoinis/).waitFor();
+    await page.screenshot({ path: ".local/australia-xi.png", fullPage: true });
+    await india.click();
+    await page.getByText("India batting", { exact: true }).waitFor();
+    await australia.press("Space");
+    assert.equal(await australia.getAttribute("aria-pressed"), "true");
+    const before = await bowling.innerText();
+    await sleep(600);
+    assert.notEqual(await bowling.innerText(), before);
+    await page.context().setOffline(true);
+    await page.locator(".Offline").waitFor();
+    assert.equal(await australia.getAttribute("aria-pressed"), "true");
+    await page.context().setOffline(false);
+    await page.locator(".Live").waitFor();
+    assert.equal(await australia.getAttribute("aria-pressed"), "true");
+    console.log(
+      "Australia XI, live bowling, keyboard, tab switching and reconnect passed",
+    );
+    await page.locator(".mast .brand").click();
+    await page.locator(".score").waitFor();
     await sleep(1000);
     const updated = await report();
     console.log(updated);
@@ -210,14 +262,34 @@ try {
     const back = await report();
     console.log("offline", offline.seq, "recovered", back.seq);
     assert.notEqual(offline.seq, back.seq);
-    await page.waitForFunction(
-      () =>
-        globalThis.document
-          .querySelector(".eyebrow")
-          ?.textContent?.includes("2nd"),
-      null,
-      { timeout: 40000 },
+    await page.getByRole("button", { name: "Navigation" }).click();
+    await page.getByRole("link", { name: "Scorecard", exact: true }).click();
+    await xi.waitFor();
+    await page
+      .getByRole("heading", { name: /Australia batting/ })
+      .waitFor({ timeout: 40000 });
+    assert.equal(await australia.getAttribute("aria-pressed"), "true");
+    assert.equal(await xi.count(), 0);
+    await page
+      .getByText(/David Warner/)
+      .first()
+      .waitFor();
+    const finalFigures = await bowling.innerText();
+    await page.screenshot({
+      path: ".local/australia-chase.png",
+      fullPage: true,
+    });
+    await india.click();
+    await bowling.getByText(/Ravindra Jadeja/).waitFor();
+    await sleep(500);
+    assert.equal(await india.getAttribute("aria-pressed"), "true");
+    await australia.click();
+    assert.equal(await bowling.innerText(), finalFigures);
+    console.log(
+      "Automatic transition to Australia's chase, both teams' bowling and selection during live updates passed",
     );
+    await page.locator(".mast .brand").click();
+    await page.locator(".score").waitFor();
     console.log("chase", await report());
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.screenshot({ path: ".local/desktop.png" });

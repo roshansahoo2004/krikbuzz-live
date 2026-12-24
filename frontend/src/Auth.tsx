@@ -1,3 +1,4 @@
+import { Icon } from "./Graphics";
 import {
   useEffect,
   useRef,
@@ -20,14 +21,9 @@ import type { Gate } from "./guest";
 
 export function Brand() {
   return (
-    <div className="brand flex items-center gap-3">
-      <svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32">
-        <path
-          fill="currentColor"
-          d="M6 3h7L8 29H1zM16 3h7l-2 10h-7zM25 3h6l-2 10h-6zM13 16h9l7 13h-9z"
-        />
-      </svg>
-      Krikbuzz Live
+    <div className="brand">
+      <img width="41" height="36" alt="" src="/mark.svg" />
+      Krikbuzz <em>Live</em>
     </div>
   );
 }
@@ -95,8 +91,14 @@ export function AuthDialog({
   const signup = mode === "signup";
   useEffect(() => {
     const dialog = ref.current!;
+    const trigger = document.activeElement;
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
+      else document.querySelector("main")?.focus({ preventScroll: true });
+    };
   }, []);
   useEffect(() => {
     ref.current
@@ -211,7 +213,7 @@ export function AuthDialog({
               aria-pressed={visible}
               onClick={() => setVisible(!visible)}
             >
-              {visible ? "Hide" : "Show"}
+              <Icon name={visible ? "hide" : "eye"} />
             </button>
           )}
         </div>

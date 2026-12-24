@@ -189,6 +189,17 @@ it("publishes approved messages once to another instance and pages by ID without
     .expect(200);
   expect(older.body.messages[0].text).toBe("Good over!");
   expect(older.body.nextBefore).toBeNull();
+  expect(older.body.mine).toBeUndefined();
+  for (const i of [0, 1]) {
+    const personal = await request(replica)
+      .get(root + "chat?limit=2")
+      .auth(token(i), { type: "bearer" })
+      .expect(200);
+    expect(personal.body.mine).toEqual(
+      i ? [] : body.messages.map((m: { id: string }) => m.id).reverse(),
+    );
+    expect(JSON.stringify(personal.body)).not.toContain(ids[0]!);
+  }
   await request(app)
     .get(root + "chat?limit=500")
     .expect(400);
@@ -344,7 +355,7 @@ it("answers from consistent cycle and innings facts with extras and wickets", as
   for (outcome of [0.9, 0.09]) await machine.deliver("admin");
   for (const [q, expected] of [
     ["Who is the top scorer?", "IND-1 leads with 6"],
-    ["Who has taken the most wickets?", "AUS-7"],
+    ["Who has taken the most wickets?", "AUS-5"],
     ["Who hit the most fours?", "IND-1"],
     ["What is the current score?", "9/1"],
     ["current run rate", "9.00"],

@@ -1,5 +1,26 @@
 # Architecture
 
+## Phase 6 match centre
+
+**Team scorecards.** The scorecard follows the batting side until a fan selects a team. React keeps that choice by team ID above the subscription and archive views for the lifetime of the page. Both buttons remain available. The selected side’s batting figures come from its own innings and its bowling figures come from deliveries in the opponent’s innings. Before batting starts, the fixed roster supplies names and roles, and dashes indicate unavailable statistics. On the innings boundary the live scoreboard supplies the opening pair and the initial score even before the first chase delivery.
+
+The React root owns the subscription, session and guest timer. Hash links switch views without reloading or resubscribing. The theme preference lives in krikbuzz.theme. The head script applies explicit choices before painting and CSS follows the system for the default. The original stadium, logo, flags and jersey drawings are local SVG. No new dependencies, schema migration or live inference are required to view scores.
+
+**Data integrity.** The initial snapshot and short replay render promptly. A separate read loads just one cycle, newest page first, in 128-attempt pages. The browser pins the cycle, merges by sequence through the applied cursor and checks continuity before presenting the full scorecard or charts. It refetches on reconnect, cycle change and each 400-sequence boundary. The subscription retains at most 512 recent attempts and 512 older commentary patches. Verified lines take priority over fallback text. A 12-item timeline page anchors to a delivery while the viewer reads older events. The in-memory analytics dataset covers a whole cycle, typically around 260 attempts, with no hard cap on illegal attempts. The DOM remains paginated.
+
+**Scoring.** The same scoreboard fields drive charts and live scores. Each attempt adds team runs to the over and current partnership. Wides do not add balls faced. No-balls add a batter ball under the existing reducer rules. Only legal balls advance the over, economy denominator and partnership ball count. A maiden requires the same bowler throughout, six legal deliveries and zero total runs. Wickets close partnerships after the dismissal attempt. The last stored scoreboard per over supplies cumulative runs, wickets and rate, including incomplete overs. A partial final over remains marked partial. A non-started innings has no plotted series. Dismissals currently cover bowled and LBW. Unused batters are calculated from participation plus the live pair.
+
+**Identity and privacy.** The simulator and browser share `backend/src/roster.ts`. Its fixed batting order defines each ID. The roster records real display names, roles, wicketkeeper status and bowling selection for this simulation. `frontend/src/match.ts` expands IDs at render time. Exact roster tokens in server-authored cricket text are recognized with boundaries. The formatter never transforms chat text, questions or fan names. Optional authenticated chat reads return a list of owned message IDs. Public broadcasts stay anonymous beyond the existing name. Unsent drafts survive navigation and cycle rollover, and clear when the account changes. Prediction submission still requires a fresh authoritative target. The guest timer and server authorization have separate lifecycles.
+
+**Local checks.** The original Phase 6 run passed 208 tests, with 168 backend and 40 frontend tests. Chrome exercised the seven widths from 320 to 1920 px, both themes, navigation, skip link, dialog focus and restoration, archive failure and retry, reconnection and account flows. Chat, commentary, questions and three highlights used a controlled provider. The real-time preview was observed at 120.387 seconds on one run. This is browser testing without a formal WCAG audit or physical device testing.
+
+| Stalled provider, 50 clients | Messages | Replay | Median ms | P95 ms | P99 ms | Max ms | Longest interval |
+| ---------------------------- | -------: | -----: | --------: | -----: | -----: | -----: | ---------------: |
+| One server                   |  500/500 |      0 |     3.167 |  3.948 |  4.507 |  4.615 |          2.120 s |
+| Two servers                  |  500/500 |     20 |     3.434 |  5.221 |  5.515 |  5.597 |          2.120 s |
+
+No missing, duplicate, mismatched or out-of-order events. Ten clients reconnected and the survivor delivered sequences 23–25 after writer shutdown. The latency columns measure live messages from commit on one host. They exclude historical replay and do not establish production capacity.
+
 ## Phase 1 runtime
 
 The React/Vite client checks the API through a same-origin /api proxy in development. Express 5 runs on Node with strict TypeScript, Helmet, explicit CORS origins, limited JSON bodies, Zod and a final error handler. Redis backs the shared IP limit. Keep direct client IPs unless the deployment has a known trusted proxy topology. Configure only verified proxy hops there. Rate limits fail closed on Redis errors.
@@ -30,7 +51,9 @@ The reducer records firstDelivery even on a wide or no-ball, overRuns including 
 
 ## Simulated scoring rules
 
-India bats first each cycle. Eleven fictional players per team use stable IDs IND-1 through IND-11 and AUS-1 through AUS-11. Players 7–11 bowl round-robin, at most four overs each and never consecutive overs. The injected random source selects independent outcomes. This is a synthetic demonstration with no real-world player statistics.
+India bats first each cycle. Fixed historical selections inspired by the 2024 T20 World Cup squads use stable IDs IND-1 through IND-11 and AUS-1 through AUS-11. India rotates players 7–11. Australia rotates players 5 and 8–11. Each of the five selected bowlers or all-rounders bowls at most four overs and never consecutive overs. The injected random source selects independent outcomes. This is a synthetic demonstration with no real-world player statistics.
+
+For a saved Australian attack that previously started with Matthew Wade, `currentAttack` puts Marcus Stoinis in the first slot for future deliveries, including a partial over. The simulator saves the adjusted state with the next delivery. Wade’s existing figures stay separate, outside the rotation. Reconnect replay accepts the change when it reaches the replacement delivery. Completed scorecards group by each recorded bowler ID. No historical balls are rewritten.
 
 The pure score function takes the previous innings and one typed outcome. Runs off the bat are 0, 1, 2, 3, 4 or 6. Fours and sixes are boundaries. One wide penalty plus any physical runs are wides. No-balls add one penalty plus bat runs. Rotate on odd completed runs, then swap again after six legal deliveries. Wides and no-balls consume attempts only. A no-ball grants a free hit that survives further illegal deliveries. Only bowled and LBW are generated, on legal deliveries without free-hit protection. The next unused batter replaces the striker. Run-outs, catches, byes, leg-byes, reviews, rain adjustments, substitutions, tosses and super overs are outside this model.
 
@@ -78,7 +101,7 @@ The native modal dialog makes the dashboard inert while the match subscription s
 
 No user identifier or credential goes into preview storage. If storage is unavailable, an in-memory fallback covers the current document. Clearing storage, switching browsers or manipulating the clock can bypass this UX. It has no part in server authorization or public HTTP and WebSocket access.
 
-The browser uses the original signup and login endpoints. Strict JSON validation excludes role from public signup. The navbar shows the public display name. The API client sends authorization only for signed-in prediction calls and refuses redirects. The token, ID, role and name are kept in tab-scoped sessionStorage for reloads with in-memory fallback. Passwords and email are excluded from session storage. Public score streams never receive credentials.
+The browser uses the original signup and login endpoints. Strict JSON validation excludes role from public signup. The navbar shows the public display name. The API client sends authorization for signed-in prediction and chat calls and refuses redirects. The token, ID, role and name are kept in tab-scoped sessionStorage for reloads with in-memory fallback. Passwords and email are excluded from session storage. Public score streams never receive credentials.
 
 The client reads exp only to schedule local logout. Server middleware verifies the JWT signature, issuer, audience, subject and expiry and reloads the current database role. A 401 clears the matching session. Logout removes local state, including private history. A copied token could still be replayed until its one-hour expiry. JavaScript running on the same origin can read sessionStorage, so use HTTPS, restrictive script policies and trusted dependencies. Do not log tokens or password fields. A production design could add revocation or a short-lived in-memory token with an HttpOnly refresh cookie.
 
@@ -120,7 +143,7 @@ No missing, duplicated, misordered or mismatched ball payloads. All 1,780 live m
 
 ## Phase 5 chat and grounded AI
 
-The existing tab-scoped session also authorizes chat writes. Watching, reading approved history and asking questions remain public. The 120-second frontend preview, required modal, logout clearing and JWT checks remain independent of the WebSocket. React renders text nodes and keeps unsent drafts after send failures. A change of account or match cycle discards the draft.
+The existing tab-scoped session also authorizes chat writes. Watching, reading approved history and asking questions remain public. The 120-second frontend preview, required modal, logout clearing and JWT checks remain independent of the WebSocket. React renders text nodes and keeps unsent drafts after send failures. Changing accounts discards the draft. A cycle change resets the conversation and preserves unsent text.
 
 ### Interview walkthrough
 

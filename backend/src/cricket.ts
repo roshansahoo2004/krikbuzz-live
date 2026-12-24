@@ -1,4 +1,5 @@
-// Fictional squads. Player IDs stay stable across simulated cycles.
+import { squads } from "./roster.js";
+
 export const teams = [
   { id: "IND", name: "India" },
   { id: "AUS", name: "Australia" },
@@ -15,7 +16,12 @@ type Result = {
   margin: number;
   by: "runs" | "wickets" | "tie";
 };
-const player = (team: string, index: number) => team + "-" + (index + 1);
+export const bowlingFigures = (player: string) => ({
+  player,
+  runs: 0,
+  legalBalls: 0,
+  wickets: 0,
+});
 const overs = (balls: number) => Math.floor(balls / 6) + "." + (balls % 6);
 const rate = (runs: number, balls: number, factor = 6) =>
   balls ? (runs * factor) / balls : 0;
@@ -28,6 +34,8 @@ export function startInnings(
   const innings = target === null ? 1 : 2;
   const battingTeam = innings === 1 ? "IND" : "AUS";
   const bowlingTeam = innings === 1 ? "AUS" : "IND";
+  const batters = squads[battingTeam];
+  const attack = squads[bowlingTeam].filter((p) => p.bowls);
   return {
     cycle,
     innings,
@@ -44,26 +52,36 @@ export function startInnings(
     attempts: 0,
     overRuns: 0,
     freeHit: false,
-    striker: player(battingTeam, 0),
-    nonStriker: player(battingTeam, 1),
-    bowler: player(bowlingTeam, 6),
-    batting: Array.from({ length: 11 }, (_, i) => ({
-      player: player(battingTeam, i),
+    striker: batters[0]!.id,
+    nonStriker: batters[1]!.id,
+    bowler: attack[0]!.id,
+    batting: batters.map(({ id }) => ({
+      player: id,
       runs: 0,
       balls: 0,
       fours: 0,
       sixes: 0,
       out: false,
     })),
-    bowling: Array.from({ length: 5 }, (_, i) => ({
-      player: player(bowlingTeam, i + 6),
-      runs: 0,
-      legalBalls: 0,
-      wickets: 0,
-    })),
+    bowling: attack.map((p) => bowlingFigures(p.id)),
   };
 }
 export type State = ReturnType<typeof startInnings>;
+
+// An in-progress legacy innings may have Wade in the first rotation slot.
+// Relieve him on the next delivery without transferring any of his figures.
+export function currentAttack(s: State): State {
+  if (s.bowling[0]?.player !== "AUS-7") return s;
+  const first = s.bowling[0];
+  const replacement = squads.AUS.find((p) => p.bowls)!.id;
+  const bowling = [bowlingFigures(replacement), ...s.bowling.slice(1)];
+  if (first.legalBalls || first.runs || first.wickets) bowling.push(first);
+  return {
+    ...s,
+    bowling,
+    bowler: s.bowler === first.player ? replacement : s.bowler,
+  };
+}
 
 export function scoreboard(s: State) {
   const ballsRemaining = 120 - s.legalBalls;
@@ -209,6 +227,7 @@ export function score(before: State, outcome: Outcome) {
     [s.striker, s.nonStriker] = [s.nonStriker, s.striker];
     s.attempts = 0;
     s.overRuns = 0;
+    // Only the five active slots rotate. A sixth row preserves legacy figures.
     s.bowler = s.bowling[over % 5]!.player;
   }
   const next = result

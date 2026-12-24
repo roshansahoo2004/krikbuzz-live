@@ -160,24 +160,37 @@ export function community(
   const routes = Router();
   const auth = authenticate(db, secret);
   const parse = express.json({ limit: "4kb" });
-  routes.get("/:id/chat", async (req, res) => {
-    checkId(req.params.id);
-    const { cycle: requested, before, limit } = chatQuery.parse(req.query);
-    const matchId = "demo";
-    const cycle = await resolveCycle(db, matchId, requested);
-    const rows = await db.chatMessage.findMany({
-      where: { matchId, cycle, id: before ? { lt: before } : undefined },
-      orderBy: { id: "desc" },
-      take: limit + 1,
-      select,
-    });
-    const messages = rows.slice(0, limit).map(message).reverse();
-    res.json({
-      cycle,
-      messages,
-      nextBefore: rows.length > limit ? messages[0]!.id : null,
-    });
-  });
+  routes.get(
+    "/:id/chat",
+    (req, res, next) =>
+      req.headers.authorization ? auth(req, res, next) : next(),
+    async (req, res) => {
+      checkId(req.params.id);
+      const { cycle: requested, before, limit } = chatQuery.parse(req.query);
+      const matchId = "demo";
+      const cycle = await resolveCycle(db, matchId, requested);
+      const rows = await db.chatMessage.findMany({
+        where: { matchId, cycle, id: before ? { lt: before } : undefined },
+        orderBy: { id: "desc" },
+        take: limit + 1,
+        select: { ...select, userId: true },
+      });
+      const messages = rows.slice(0, limit).map(message).reverse();
+      res.json({
+        cycle,
+        messages,
+        ...(res.locals.user
+          ? {
+              mine: rows
+                .slice(0, limit)
+                .filter((r) => r.userId === res.locals.user.id)
+                .map((r) => String(r.id)),
+            }
+          : {}),
+        nextBefore: rows.length > limit ? messages[0]!.id : null,
+      });
+    },
+  );
   routes.post("/:id/chat", auth, parse, async (req, res) => {
     checkId(req.params.id);
     const { text } = z.strictObject({ text: clean }).parse(req.body);

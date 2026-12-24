@@ -1,5 +1,13 @@
 # Krikbuzz Live API
 
+## Phase 6 read extensions
+
+Public GET `/api/matches/demo/archive?cycle=7&before=1520` returns `{cycle, balls, nextBefore}`. Omit cycle for the active cycle. Omit before to begin at the newest delivery. Each page contains up to 128 standard ball objects in ascending sequence order, strictly below the optional cursor. Use nextBefore with the **same cycle** to read earlier pages. Null ends pagination. An empty cycle returns an empty array. Unknown matches and cycles return 404. Invalid or extra fields return 400. Both parameters must be positive decimal integers. Cycle must fit a signed 32-bit integer and before a safe JavaScript integer. This endpoint never advances the WebSocket cursor. The assessment replay endpoint still returns all deliveries after since.
+
+GET chat remains public. With a valid Bearer token the response adds `mine: string[]`, the IDs of this viewer's messages on this page. Match by membership, not position or display name. Invalid supplied credentials return 401. The public history, POST result and socket message schemas are unchanged. IDs of other users are never added to chat frames.
+
+Wire player IDs remain stable. Display names are a browser presentation of those IDs, including in historical server-generated text.
+
 ## Implemented in Phase 1
 
 | Method and path       | JSON body                                                           | Success               |
@@ -16,7 +24,7 @@ Errors use `{error:string,fields?:string[]}`. Codes include 400 for invalid JSON
 
 ## Phase 2 simulated match APIs
 
-All cricket data is fictional. The simulated flag covers each entire match or event, including nested statistics. Match, cycle, innings, over and delivery identify an attempt. Cycles, innings, overs and attempts start at 1. Attempts count illegal deliveries as well. Only seq continues across all cycles. Match and ball reads are public. Unknown IDs return 404.
+Scores and events are computer-generated. Player identifiers such as `IND-1` and `AUS-5` remain stable on the wire and in stored commentary. Only the presentation layer expands them to real names. Historical deliveries retain their original bowler, including `AUS-7` in older cycles. The simulated flag covers each entire match or event, including nested statistics. Match, cycle, innings, over and delivery identify an attempt. Cycles, innings, overs and attempts start at 1. Attempts count illegal deliveries as well. Only seq continues across all cycles. Match and ball reads are public. Unknown IDs return 404.
 
 ### GET /api/matches
 
@@ -56,7 +64,7 @@ Returns 200 with a single snapshot from the active demo row. Example after a fir
       },
       "striker": "IND-1",
       "nonStriker": "IND-2",
-      "bowler": "AUS-7",
+      "bowler": "AUS-5",
       "batting": [
         {
           "player": "IND-1",
@@ -70,7 +78,7 @@ Returns 200 with a single snapshot from the active demo row. Example after a fir
       ],
       "bowling": [
         {
-          "player": "AUS-7",
+          "player": "AUS-5",
           "runs": 1,
           "legalBalls": 0,
           "wickets": 0,
@@ -104,7 +112,7 @@ Returns 200 with every persisted attempt after the exclusive cursor through the 
       "delivery": 1,
       "batter": "IND-1",
       "nonStriker": "IND-2",
-      "bowler": "AUS-7",
+      "bowler": "AUS-5",
       "batRuns": 0,
       "extras": { "wides": 1, "noBalls": 0, "total": 1 },
       "totalRuns": 1,

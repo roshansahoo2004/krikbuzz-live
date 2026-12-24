@@ -103,11 +103,12 @@ export async function checkPreview(page, origin) {
   await button("Create account").click();
   await dialog.waitFor({ state: "hidden" });
   const logout = page.getByRole("button", { name: "Log out" });
-  await logout.waitFor();
+  await page.getByRole("button", { name: "Profile" }).waitFor();
   await page.reload();
-  await logout.waitFor();
+  await page.getByRole("button", { name: "Profile" }).waitFor();
   await status.waitFor();
   assert.equal(await dialog.count(), 0);
+  await page.getByRole("button", { name: "Profile" }).click();
   await logout.click();
   await dialog.waitFor();
   await page.keyboard.press("Escape");
@@ -115,7 +116,7 @@ export async function checkPreview(page, origin) {
   await address.fill(email);
   await secret.fill(password);
   await button("Log in").click();
-  await logout.waitFor();
+  await page.getByRole("button", { name: "Profile" }).waitFor();
   assert.equal(await dialog.count(), 0);
   // Deliberately invalidate this test session without printing the token.
   await page.evaluate(() => {

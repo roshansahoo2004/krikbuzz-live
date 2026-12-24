@@ -2,7 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <link rel="icon" href="/mark.svg" />
+    <script>
+      try {
+        const mode = localStorage.getItem("krikbuzz.theme");
+        if (mode === "dark" || mode === "light")
+          document.documentElement.dataset.theme = mode;
+      } catch {
+        /* CSS follows the system by default. */
+      }
+    </script>
     <title>Krikbuzz Live</title>
   </head>
   <body>

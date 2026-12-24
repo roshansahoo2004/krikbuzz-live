@@ -1,294 +1,404 @@
-import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import {
+  StrictMode,
+  Component,
+  useEffect,
+  useState,
+  useRef,
+  type ReactNode,
+} from "react";
 import { AuthDialog, Brand, useSession, type Mode } from "./Auth";
 import { useGuestAccess } from "./guest";
-import { saveSession } from "./api";
+import { saveSession, type Session } from "./api";
 import { Competition } from "./Competition";
 import { Community } from "./Community";
 import { createRoot } from "react-dom/client";
-import { lineup, scoreboard, teams } from "../../backend/src/cricket";
-import { follow, type Ball, type Game, type View } from "./live";
+import { scoreboard } from "../../backend/src/cricket";
+import { follow, type Game, type View } from "./live";
+import { Analytics, Pulse, Waiting } from "./Charts";
+import { useArchive } from "./useArchive";
+import { Score, Crease, Timeline } from "./Score";
+import { Scorecard, type TeamId } from "./Scorecard";
+import { team } from "./match";
+import { Flag, Icon } from "./Graphics";
 import "./style.css";
 
-const teamName = (id: string) => teams.find((t) => t.id === id)?.name;
-function badge(b: Ball) {
-  if (b.wicket) return ["W", "wicket", "Wicket · " + b.wicket.kind];
-  if (b.extras.wides)
-    return [
-      "Wd",
-      "wide",
-      b.totalRuns + " wide" + (b.totalRuns === 1 ? "" : "s"),
-    ];
-  if (b.extras.noBalls)
-    return ["Nb", "no-ball", "No-ball · " + b.totalRuns + " total"];
-  if (!b.batRuns) return ["•", "dot", "Dot ball"];
-  return [
-    String(b.batRuns),
-    b.batRuns === 4 ? "four" : b.batRuns === 6 ? "six" : "run",
-    b.batRuns + " run" + (b.batRuns === 1 ? "" : "s"),
-  ];
+const pages = {
+  live: "Live Matches",
+  scorecard: "Scorecard",
+  stats: "Match Statistics",
+  predictions: "Predictions",
+  leaderboard: "Leaderboard",
+  fans: "Fan Zone",
+};
+type Page = keyof typeof pages;
+function route(): Page {
+  const path = location.hash.slice(1);
+  return Object.hasOwn(pages, path) ? (path as Page) : "live";
 }
-function Chip({ ball }: { ball: Ball }) {
-  const [label, kind, text] = badge(ball);
+function Header({
+  page,
+  account,
+  open,
+}: {
+  page: Page;
+  account: Session | null;
+  open: (m: Mode) => void;
+}) {
+  const [menu, show] = useState("");
+  const [mode, set] = useState(
+    document.documentElement.dataset.theme ?? "system",
+  );
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    function outside(e: Event) {
+      if (!header.current?.contains(e.target as Node)) show("");
+    }
+    function close(e: KeyboardEvent) {
+      if (e.key === "Escape" && menu) {
+        header.current
+          ?.querySelector<HTMLButtonElement>('[data-trigger="' + menu + '"]')
+          ?.focus();
+        show("");
+      }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menu]);
+  function toggle(name: string) {
+    show(menu === name ? "" : name);
+  }
   return (
-    <span className={"chip " + kind} title={text} aria-label={text}>
-      {label}
-    </span>
+    <header ref={header}>
+      <div className="wrap mast">
+        <a href="#live" onClick={() => show("")}>
+          <Brand />
+        </a>
+        <button
+          data-trigger="nav"
+          aria-label="Navigation"
+          aria-expanded={menu === "nav"}
+          className="hamburger icon"
+          onClick={() => toggle("nav")}
+        >
+          <Icon name={menu === "nav" ? "close" : "menu"} />
+        </button>
+        <nav aria-label="Main" className={menu === "nav" ? "expanded" : ""}>
+          {Object.entries(pages).map(([key, name]) => (
+            <a
+              href={"#" + key}
+              key={key}
+              aria-current={key === page ? "page" : undefined}
+              onClick={() => {
+                show("");
+                if (key === page) window.scrollTo(0, 0);
+              }}
+            >
+              {name}
+            </a>
+          ))}
+        </nav>
+        <div className="account">
+          <button
+            data-trigger="theme"
+            className="icon"
+            aria-label={"Theme: " + mode}
+            aria-expanded={menu === "theme"}
+            title="Choose theme"
+            onClick={() => toggle("theme")}
+          >
+            <Icon
+              name={
+                mode === "light" ? "sun" : mode === "dark" ? "moon" : "system"
+              }
+            />
+          </button>
+          {menu === "theme" && (
+            <div className="popup" aria-label="Theme" role="group">
+              {(["light", "dark", "system"] as const).map((m) => (
+                <button
+                  key={m}
+                  aria-pressed={mode === m}
+                  onClick={() => {
+                    set(m);
+                    document.documentElement.dataset.theme = m;
+                    try {
+                      localStorage.setItem("krikbuzz.theme", m);
+                    } catch {
+                      /* document only */
+                    }
+                    show("");
+                    header.current
+                      ?.querySelector<HTMLButtonElement>(
+                        '[data-trigger="theme"]',
+                      )
+                      ?.focus();
+                  }}
+                >
+                  <Icon
+                    name={
+                      m === "light" ? "sun" : m === "dark" ? "moon" : "system"
+                    }
+                  />
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
+          {account ? (
+            <>
+              <button
+                data-trigger="profile"
+                aria-label="Profile"
+                aria-expanded={menu === "profile"}
+                className="profile"
+                onClick={() => toggle("profile")}
+              >
+                <b>{account.user.name[0]}</b>
+                <span>{account.user.name}</span>
+                <Icon name="down" size={16} />
+              </button>
+              {menu === "profile" && (
+                <div className="popup">
+                  <b>{account.user.name}</b>
+                  <a href="#predictions" onClick={() => show("")}>
+                    My predictions
+                  </a>
+                  <button
+                    onClick={() => {
+                      show("");
+                      saveSession(null);
+                    }}
+                  >
+                    Log out
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  show("");
+                  open("login");
+                }}
+              >
+                Log in
+              </button>
+              <button
+                className="signup"
+                onClick={() => {
+                  show("");
+                  open("signup");
+                }}
+              >
+                Sign up
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </header>
   );
 }
-function Score({ game, children }: { game: Game; children: ReactNode }) {
-  const { state: s, seq, feed } = game;
-  const board = scoreboard(s);
-  const stats = lineup(s);
-  const [table, setTable] = useState("Batting");
-  const batting = table === "Batting";
-  const recent = feed
-    .filter((b) => b.cycle === s.cycle && b.innings === s.innings)
-    .slice(0, 6)
-    .reverse();
-  const result = s.previousResult;
+function Centre({
+  view,
+  game,
+  page,
+  scoreTeam,
+  selectTeam,
+  account,
+  prompt,
+}: {
+  view: View;
+  game: Game;
+  page: Page;
+  scoreTeam?: TeamId;
+  selectTeam: (id: TeamId) => void;
+  account: Session | null;
+  prompt: () => void;
+}) {
+  const s = game.state,
+    book = useArchive(game, view.connected),
+    home = page === "live",
+    result = s.previousResult;
+  const p = book.periods?.[s.innings - 1];
+  const milestone = book.rows.findLast(
+    (b) => b.innings === s.innings && (b.wicket || b.overComplete),
+  )?.scoreboard;
+  const shared = { view, account, prompt };
   return (
     <>
-      <div className="title flex flex-wrap justify-between items-center gap-2">
+      <div className="title">
         <div>
-          <p className="kicker">
-            T20 &nbsp; / &nbsp; Simulated match &nbsp; / &nbsp; Cycle {s.cycle}
-          </p>
           <h1>
-            India <span>vs</span> Australia
+            {home ? (
+              <>
+                India <span>vs</span> Australia
+              </>
+            ) : (
+              pages[page]
+            )}
           </h1>
+          <div className="kicker">
+            <b>T20</b> Simulated match <i /> Cycle {s.cycle}
+          </div>
         </div>
-        <code>Seq #{seq}</code>
+        {!home && (
+          <a className="mini" href="#live">
+            <Flag id={s.battingTeam} />
+            {s.battingTeam} {s.runs}/{s.wickets} ({scoreboard(s).overs} ov)
+            <span className={"status " + view.status}>{view.status}</span>
+          </a>
+        )}
+        {home && (
+          <a className="stats-link" href="#stats">
+            <Icon name="chart" size={17} /> Match stats{" "}
+            <Icon name="arrow" size={16} />
+          </a>
+        )}
       </div>
-      <section className="hero" aria-label="Live score">
-        <svg className="ground" viewBox="0 0 400 320" aria-hidden="true">
-          <g transform="rotate(30 200 160)" stroke="currentColor" fill="none">
-            {[110, 130, 150, 170, 190, 210].map((r) => (
-              <ellipse key={r} cx="200" cy="160" rx={r} ry={r * 1.12} />
-            ))}
-            <rect x="140" y="72" width="120" height="176" rx="60" />
-            <path d="M185 115h30v90h-30z M178 127h44 M178 193h44" />
-          </g>
-        </svg>
-        <div className="relative">
-          <p className="eyebrow">
-            {s.innings === 1 ? "1st" : "2nd"} innings ·{" "}
-            {teamName(s.battingTeam)} batting
-          </p>
-          <div className="score flex flex-wrap items-baseline gap-x-5">
-            <strong aria-live="polite" aria-atomic="true">
-              {s.runs}
-              <span>/</span>
-              {s.wickets}
-            </strong>
-            <p>
-              {board.overs} <small>ov</small>
-            </p>
+      <div className={"layout " + page}>
+        {home && (
+          <div className="main-stack">
+            <Score game={game} periods={book.periods} status={view.status} />
+            <Crease state={s} period={p} />
+            <Timeline rows={book.rows} key={s.cycle} />
           </div>
-          <div className="metrics flex flex-wrap gap-y-3">
-            {Object.entries({
-              "Run rate": board.runRate.toFixed(2),
-              "Balls left": board.ballsRemaining,
-              Extras: board.extras.total,
-              ...(s.target === null
-                ? {}
-                : {
-                    Target: s.target,
-                    "Req. rate": board.requiredRunRate?.toFixed(2),
-                  }),
-            }).map(([k, v]) => (
-              <div key={k}>
-                <span>{k}</span>
-                <b>{v}</b>
-              </div>
-            ))}
+        )}
+        {page === "stats" &&
+          (book.periods ? (
+            <Analytics periods={book.periods} />
+          ) : (
+            <Waiting book={book} />
+          ))}
+        {page === "scorecard" &&
+          (book.periods ? (
+            <Scorecard
+              periods={book.periods}
+              state={s}
+              selected={scoreTeam}
+              onSelect={selectTeam}
+            />
+          ) : (
+            <Waiting book={book} />
+          ))}
+        {page !== "stats" && page !== "fans" && (
+          <div className="rail">
+            <Competition
+              {...shared}
+              key={account?.user.id ?? "guest"}
+              leaderboardFirst={page === "leaderboard"}
+            />
+            {home && <Pulse book={book} innings={s.innings} />}
           </div>
-          {s.target !== null && (
-            <p className="chase">
-              Australia need {board.runsRequired} from {board.ballsRemaining}{" "}
-              balls
-            </p>
-          )}
-          {s.freeHit && (
-            <p className="chase">Free hit on the next legal ball</p>
-          )}
+        )}
+        <div hidden={page !== "fans"}>
+          <Community
+            {...shared}
+            active={page === "fans"}
+            key={account?.user.id ?? "guest"}
+          />
         </div>
-        <div className="players relative grid grid-cols-3">
-          <div>
-            <small>Striker</small>
-            <b>
-              {s.striker} <i>*</i>
-            </b>
-          </div>
-          <div>
-            <small>Non-striker</small>
-            <b>{s.nonStriker}</b>
-          </div>
-          <div>
-            <small>Bowler</small>
-            <b>{s.bowler}</b>
-          </div>
-        </div>
-      </section>
-      <div className="recent flex flex-wrap gap-3 items-center">
-        <h2>Recent balls</h2>
-        <div className="flex gap-1.5">
-          {recent.length
-            ? recent.map((ball) => <Chip key={ball.seq} ball={ball} />)
-            : "Waiting for the first ball"}
-        </div>
+      </div>
+      <footer>
+        <span>
+          Simulated cricket match featuring real player names. Scores, events
+          and performances are computer-generated. Not an official live
+          broadcast.
+        </span>
+        <span>
+          Fixed historical selections inspired by the 2024 T20 World Cup squads.
+        </span>
         {result && (
-          <small>
+          <span>
             Last match ·{" "}
             {result.winner
-              ? teamName(result.winner) +
+              ? team(result.winner) +
                 " won by " +
                 result.margin +
                 " " +
-                result.by
+                (result.margin === 1 ? result.by.slice(0, -1) : result.by)
               : "Tie"}
-          </small>
+          </span>
         )}
-      </div>
-      {children}
-      <div className="details grid gap-5 items-start">
-        <section className="panel">
-          <div className="tabs flex">
-            {["Batting", "Bowling"].map((label) => (
-              <button
-                type="button"
-                key={label}
-                aria-pressed={table === label}
-                onClick={() => setTable(label)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <table aria-label={table + " statistics"}>
-            <thead>
-              <tr>
-                {(batting
-                  ? ["Batter", "R", "B", "4s", "6s", "SR"]
-                  : ["Bowler", "O", "R", "W", "Econ"]
-                ).map((label) => (
-                  <th scope="col" key={label}>
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {batting
-                ? stats.batting.map((b) => (
-                    <tr
-                      key={b.player}
-                      className={
-                        b.out ? "out" : s.striker === b.player ? "active" : ""
-                      }
-                    >
-                      <th scope="row">
-                        {b.player}
-                        {b.out ? " · out" : s.striker === b.player ? " *" : ""}
-                      </th>
-                      <td>{b.runs}</td>
-                      <td>{b.balls}</td>
-                      <td>{b.fours}</td>
-                      <td>{b.sixes}</td>
-                      <td>{b.strikeRate.toFixed(1)}</td>
-                    </tr>
-                  ))
-                : stats.bowling.map((b) => (
-                    <tr
-                      key={b.player}
-                      className={s.bowler === b.player ? "active" : ""}
-                    >
-                      <th scope="row">{b.player}</th>
-                      <td>{b.overs}</td>
-                      <td>{b.runs}</td>
-                      <td>{b.wickets}</td>
-                      <td>{b.economy.toFixed(2)}</td>
-                    </tr>
-                  ))}
-            </tbody>
-          </table>
-        </section>
-        <section className="panel">
-          <h2 className="feed-title">Ball by ball</h2>
-          <ol
-            className="feed"
-            aria-label="Latest deliveries first"
-            tabIndex={0}
-          >
-            {feed.map((b) => (
-              <li className="flex items-center gap-3" key={b.seq}>
-                <Chip ball={b} />
-                <div className="grow">
-                  <b>
-                    {b.bowler} to {b.batter}
-                  </b>
-                  <small>
-                    {b.commentary ?? badge(b)[2]}
-                    {b.source === "ai"
-                      ? " · AI"
-                      : b.source === "fallback"
-                        ? " · Score data"
-                        : ""}
-                    {b.matchComplete
-                      ? " · Match ended"
-                      : b.inningsComplete
-                        ? " · Innings ended"
-                        : ""}
-                  </small>
-                </div>
-                <div className="text-right">
-                  <b>
-                    {b.scoreboard.runs}/{b.scoreboard.wickets}
-                  </b>
-                  <small>
-                    Inn {b.innings} · {b.scoreboard.overs} ov
-                  </small>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {!feed.length && <p className="p-5">No deliveries yet</p>}
-        </section>
+        <code>Seq #{game.seq}</code>
+      </footer>
+      <div className="sr-only" role="status" aria-atomic="true">
+        {team(s.battingTeam)} batting.{" "}
+        {milestone &&
+          milestone.runs +
+            " for " +
+            milestone.wickets +
+            " after " +
+            milestone.overs +
+            " overs."}
       </div>
     </>
   );
 }
-
+class Boundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <p className="panel card" role="alert">
+        This view couldn’t load.{" "}
+        <button
+          className="link"
+          onClick={() => this.setState({ failed: false })}
+        >
+          Retry
+        </button>{" "}
+        <a href="#live">Live matches</a>
+      </p>
+    ) : (
+      this.props.children
+    );
+  }
+}
 function App() {
   const account = useSession();
   const [auth, setAuth] = useState<Mode | null>(null);
   const [view, setView] = useState<View>({ status: "Connecting" });
+  const [page, setPage] = useState(route);
+  // Keep the fan's choice even if a reconnect replaces the entire match view.
+  const [scoreTeam, selectTeam] = useState<TeamId>();
+  const [attempt, retry] = useState(0);
   const gate = useGuestAccess(!!account, !!view.game);
-  useEffect(() => follow(setView), []);
+  useEffect(() => follow(setView), [attempt]);
+  useEffect(() => {
+    const change = () => {
+      setPage(route());
+      window.scrollTo(0, 0);
+      document.querySelector("main")?.focus({ preventScroll: true });
+    };
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  useEffect(() => {
+    document.title = pages[page] + " · Krikbuzz Live";
+  }, [page]);
   return (
     <>
-      <header>
-        <div className="wrap flex items-center justify-between">
-          <Brand />
-          <div className="account">
-            <div role="status" className={"status " + view.status}>
-              {view.status}
-            </div>
-            {account ? (
-              <>
-                <span title={account.user.name}>{account.user.name}</span>
-                <button onClick={() => saveSession(null)}>Log out</button>
-              </>
-            ) : (
-              <>
-                <button onClick={() => setAuth("login")}>Log in</button>
-                <button className="signup" onClick={() => setAuth("signup")}>
-                  Sign up
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+      <a
+        className="skip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.querySelector("main")?.focus();
+        }}
+      >
+        Skip to match
+      </a>
+      <Header page={page} account={account} open={setAuth} />
       {!account && (auth || gate) && (
         <AuthDialog
           gate={gate}
@@ -296,40 +406,39 @@ function App() {
           close={() => setAuth(null)}
         />
       )}
-      <main className="wrap">
-        {view.status === "Error" && (
-          <p role="alert" className="notice">
-            Match unavailable. Retrying automatically.{" "}
-            <button onClick={() => location.reload()}>Reload</button>
-          </p>
+      <main id="main" tabIndex={-1} className="wrap">
+        {["Error", "Offline", "Reconnecting"].includes(view.status) && (
+          <div role="status" className="notice">
+            {view.status === "Offline"
+              ? "You’re offline."
+              : view.status === "Error"
+                ? "Match unavailable."
+                : "Reconnecting…"}{" "}
+            {view.game && "Showing the last received score."} Updates resume
+            automatically.{" "}
+            <button className="link" onClick={() => retry((n) => n + 1)}>
+              Retry
+            </button>
+          </div>
         )}
-        {view.status === "Offline" && (
-          <p className="notice">
-            You’re offline. Updates will resume when you reconnect.
-          </p>
-        )}
-        {view.game ? (
-          <Score game={view.game}>
-            <Competition
-              key={account?.user.id ?? "guest"}
+        <Boundary>
+          {view.game ? (
+            <Centre
+              page={page}
+              scoreTeam={scoreTeam}
+              selectTeam={selectTeam}
+              game={view.game}
               view={view}
               account={account}
               prompt={() => setAuth("login")}
             />
-            <Community
-              key={"community-" + (account?.user.id ?? "guest")}
-              view={view}
-              account={account}
-              prompt={() => setAuth("login")}
-            />
-          </Score>
-        ) : (
-          <p className="py-12" aria-live="polite">
-            {view.status === "Connecting"
-              ? "Loading simulated match…"
-              : "Waiting for the match connection…"}
-          </p>
-        )}
+          ) : (
+            <section className="loading" role="status">
+              <h1>Loading simulated match…</h1>
+              <div className="skeleton" />
+            </section>
+          )}
+        </Boundary>
       </main>
     </>
   );

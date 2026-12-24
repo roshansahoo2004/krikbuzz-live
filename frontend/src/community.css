@@ -1,7 +1,9 @@
 .conversation,
 .recap {
-  min-width: 0;
   overflow-wrap: anywhere;
+}
+.zone {
+  align-items: stretch;
 }
 .conversation {
   display: flex;
@@ -15,25 +17,37 @@
   font-weight: 650;
 }
 .messages {
-  height: 240px;
+  height: 315px;
   overflow: auto;
   margin: 14px 0;
-  padding-right: 6px;
+  padding: 5px 7px 5px 3px;
 }
 .messages article {
-  padding: 10px 0;
-  border-bottom: 1px solid #e3ebea;
+  padding: 10px 14px;
+  background: var(--soft);
   font-size: 14px;
+  border-radius: 14px 14px 14px 2px;
+  width: fit-content;
+  max-width: 90%;
+  margin-bottom: 10px;
+}
+.messages article.own {
+  margin-left: auto;
+  background: var(--tint);
+  border-radius: 14px 14px 2px 14px;
+}
+.messages .own b {
+  color: var(--accent);
 }
 .messages article p {
-  margin: 3px 0;
-  color: #133640;
+  margin: 4px 0 0;
+  color: var(--ink);
   white-space: pre-wrap;
 }
 .messages time {
   white-space: nowrap;
   font-size: 12px;
-  color: #49606b;
+  color: var(--muted);
 }
 .composer {
   display: flex;
@@ -43,16 +57,11 @@
 .composer input {
   width: 100%;
   min-width: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid #adc4c6;
-  font-size: 16px;
 }
 .composer .action {
   flex: none;
   white-space: nowrap;
   width: auto;
-  margin: 0;
   padding: 10px 16px;
 }
 .suggestions {
@@ -62,35 +71,49 @@
 }
 .suggestions button {
   font-size: 13px;
-  border: 1px solid #b8d4d0;
+  border: 1px solid var(--control);
   border-radius: 14px;
-  padding: 7px 10px;
-  color: #00564d;
+  padding: 9px 12px;
+  color: var(--accent);
   text-align: left;
 }
 .suggestions button:hover {
-  background: #eaffd1;
+  background: var(--tint);
 }
 .answer {
-  margin: 14px 0;
-  background: #edf6f3;
-  border-left: 3px solid #0c7060;
-  border-radius: 6px;
-  padding: 14px;
+  margin: 18px 0;
   font-size: 14px;
+  color: var(--muted);
+}
+.answer b {
+  display: block;
+  padding: 11px 14px;
+  margin-left: auto;
+  width: fit-content;
+  background: var(--tint);
+  color: var(--ink);
+  border-radius: 14px 14px 2px 14px;
 }
 .answer p {
-  margin: 6px 0 0;
-  color: #133640;
+  padding: 12px 14px;
+  background: var(--soft);
+  border-radius: 14px 14px 14px 2px;
+  color: var(--ink);
+  margin-bottom: 6px;
 }
 .recap ul {
-  list-style: disc;
-  margin-left: 20px;
   font-size: 14px;
+  counter-reset: highlight;
 }
-.recap li::marker {
-  color: #00614e;
+.recap li {
+  counter-increment: highlight;
+  display: flex;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
 }
-.recap li + li {
-  margin-top: 6px;
+.recap li:before {
+  content: "0" counter(highlight);
+  color: var(--accent);
+  font-weight: bold;
 }

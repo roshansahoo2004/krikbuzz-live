@@ -107,6 +107,25 @@ it("reloads committed state after disconnect and a fresh simulator", async () =>
   });
   expect((await view()).scoreboard).toEqual(event!.scoreboard);
 });
+it("pages one historical cycle without exposing internal job fields", async () => {
+  const { body } = await request(api)
+    .get(path + "/archive?cycle=1&before=12")
+    .expect(200);
+  expect(body).toEqual({
+    cycle: 1,
+    balls: events.slice(0, 11),
+    nextBefore: null,
+  });
+  await request(api)
+    .get(path + "/archive?cycle=500")
+    .expect(404);
+  await request(api)
+    .get(path + "/archive?before=9007199254740992")
+    .expect(400);
+  await request(api)
+    .get(path + "/archive?cycle=0")
+    .expect(400);
+});
 it("serializes concurrent admin deliveries across clients", async () => {
   const before = await view();
   const rows = await Promise.all(
@@ -280,3 +299,24 @@ it("runs only when started and drains the scheduler on stop", async () => {
   await wait(150);
   expect(await view()).toEqual(stopped);
 });
+it("returns stable pages when illegal deliveries extend an innings", async () => {
+  const machine = new Simulator(db, 2000, undefined, () => 0.03);
+  const { cycle } = await view();
+  for (let i = 0; i < 130; i++) await machine.deliver("admin");
+  const route = path + "/archive?cycle=" + cycle;
+  const newest = (await request(api).get(route).expect(200)).body;
+  expect(newest.balls).toHaveLength(128);
+  expect(newest.nextBefore).toBe(newest.balls[0].seq);
+  await machine.deliver("admin");
+  const earlier = (
+    await request(api)
+      .get(route + "&before=" + newest.nextBefore)
+      .expect(200)
+  ).body;
+  expect(earlier.nextBefore).toBeNull();
+  const all = [...earlier.balls, ...newest.balls];
+  expect(
+    all.every((b, i) => b.seq === all[0].seq + i && b.cycle === cycle),
+  ).toBe(true);
+  expect(all.at(-1).seq).toBe((await view()).lastSeq - 1);
+}, 30000);

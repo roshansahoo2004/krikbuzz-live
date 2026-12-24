@@ -1,10 +1,17 @@
+import { Icon } from "./Graphics";
+import { matchText, team } from "./match";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Session } from "./api";
 import { mergeChat, type Chat, type View } from "./live";
 
 const root = "matches/demo/";
-type Props = { account: Session | null; view: View; prompt: () => void };
-type History = { messages: Chat[]; nextBefore: string | null };
+type Props = {
+  account: Session | null;
+  view: View;
+  prompt: () => void;
+  active?: boolean;
+};
+type History = { mine?: string[]; messages: Chat[]; nextBefore: string | null };
 type Recap = {
   cycle: number;
   innings: number;
@@ -24,17 +31,25 @@ export function feedback(e: unknown) {
   }
   return "Connection interrupted. Please retry.";
 }
-function FanChat({ view, account, prompt }: Props) {
+function FanChat({
+  view,
+  account,
+  prompt,
+  active,
+  draft,
+  setDraft,
+}: Props & { draft: string; setDraft: (s: string) => void }) {
   const cycle = view.game!.state.cycle;
   const [history, setHistory] = useState<History>();
   const [loadingOlder, setOlder] = useState(false);
   const [problem, setProblem] = useState("");
   const [retry, refresh] = useState(0);
-  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const scroll = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  const [away, setAway] = useState(false);
+  const [sent, remember] = useState<string[]>([]);
   const rows = useMemo(
     () => mergeChat(history?.messages ?? [], view.messages ?? [], cycle),
     [history, view.messages, cycle],
@@ -42,13 +57,14 @@ function FanChat({ view, account, prompt }: Props) {
   useLayoutEffect(() => {
     const box = scroll.current;
     if (box && atEnd.current) box.scrollTop = box.scrollHeight;
-  }, [rows]);
+  }, [rows, active]);
   useEffect(() => {
     const abort = new AbortController();
     let timer: number;
     async function load() {
       try {
         const page = await api<History>(root + "chat?cycle=" + cycle, {
+          auth: account,
           signal: abort.signal,
         });
         if (abort.signal.aborted) return;
@@ -61,6 +77,7 @@ function FanChat({ view, account, prompt }: Props) {
             return page;
           return {
             ...old,
+            mine: [...(old.mine ?? []), ...(page.mine ?? [])].slice(-200),
             messages: mergeChat(old.messages, page.messages, cycle),
           };
         });
@@ -75,7 +92,7 @@ function FanChat({ view, account, prompt }: Props) {
       window.clearTimeout(timer);
       abort.abort();
     };
-  }, [cycle, view.connected, retry]);
+  }, [cycle, view.connected, retry, account]);
   async function older() {
     if (!history?.nextBefore || loadingOlder) return;
     setOlder(true);
@@ -83,10 +100,12 @@ function FanChat({ view, account, prompt }: Props) {
     try {
       const page = await api<History>(
         root + "chat?cycle=" + cycle + "&before=" + history.nextBefore,
+        { auth: account },
       );
       setHistory((old) =>
         old?.nextBefore === history.nextBefore
           ? {
+              mine: [...(page.mine ?? []), ...(old.mine ?? [])],
               nextBefore: page.nextBefore,
               messages: mergeChat(page.messages, old.messages, cycle),
             }
@@ -110,9 +129,11 @@ function FanChat({ view, account, prompt }: Props) {
         auth: account,
       });
       setHistory((old) => ({
+        mine: old?.mine,
         nextBefore: old?.nextBefore ?? null,
         messages: mergeChat(old?.messages ?? [], [message], cycle),
       }));
+      remember((last) => [...last.slice(-199), message.id]);
       setDraft("");
     } catch (e) {
       setNotice(feedback(e));
@@ -123,7 +144,10 @@ function FanChat({ view, account, prompt }: Props) {
   return (
     <section className="panel card conversation">
       <div className="row">
-        <h2>Fan Chat</h2>
+        <h2>
+          <Icon name="chat" />
+          Fan Chat
+        </h2>
         <span className="tag">{view.status}</span>
       </div>
       {problem && (
@@ -143,6 +167,7 @@ function FanChat({ view, account, prompt }: Props) {
         onScroll={(e) => {
           const el = e.currentTarget;
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+          setAway(!atEnd.current);
         }}
       >
         {history?.nextBefore && rows.length < 200 && (
@@ -156,9 +181,19 @@ function FanChat({ view, account, prompt }: Props) {
           </p>
         )}
         {rows.map((m) => (
-          <article key={m.id}>
+          <article
+            key={m.id}
+            className={
+              sent.includes(m.id) || history?.mine?.includes(m.id) ? "own" : ""
+            }
+          >
             <div className="row">
-              <b>{m.name}</b>
+              <b>
+                {m.name}
+                {sent.includes(m.id) || history?.mine?.includes(m.id)
+                  ? " · You"
+                  : ""}
+              </b>
               <time dateTime={m.createdAt}>
                 {new Date(m.createdAt).toLocaleTimeString([], {
                   hour: "2-digit",
@@ -170,6 +205,17 @@ function FanChat({ view, account, prompt }: Props) {
           </article>
         ))}
       </div>
+      {away && (
+        <button
+          className="link"
+          onClick={() => {
+            const el = scroll.current!;
+            el.scrollTop = el.scrollHeight;
+          }}
+        >
+          Latest messages ↓
+        </button>
+      )}
       {account ? (
         <form
           onSubmit={(e) => {
@@ -213,7 +259,7 @@ function FanChat({ view, account, prompt }: Props) {
 }
 const suggestions = [
   "Who is the top scorer?",
-  "What is the required run rate?",
+  "What is the current run rate?",
   "Who has taken the most wickets?",
   "What happened in the last over?",
 ];
@@ -244,7 +290,10 @@ function Ask({ enabled }: { enabled?: boolean }) {
   return (
     <section className="panel card conversation">
       <div className="row">
-        <h2>Ask the Match</h2>
+        <h2>
+          <Icon name="ai" />
+          Ask the Match
+        </h2>
         <span className="tag">AI assistant</span>
       </div>
       <p>
@@ -266,7 +315,14 @@ function Ask({ enabled }: { enabled?: boolean }) {
         ) : result ? (
           <>
             <b>{result.question}</b>
-            <p>{result.answer ?? result.error}</p>
+            <p>{result.answer ? matchText(result.answer) : result.error}</p>
+            {result.answer && (
+              <small>
+                {result.answer.startsWith("That information")
+                  ? "Unavailable in the scorebook"
+                  : "Verified match data"}
+              </small>
+            )}
             {result.error && (
               <button
                 className="link"
@@ -277,7 +333,7 @@ function Ask({ enabled }: { enabled?: boolean }) {
             )}
           </>
         ) : (
-          "Choose a question or ask about the current match."
+          "Ask about scores, overs or player stats."
         )}
       </div>
       <form
@@ -304,6 +360,7 @@ function Ask({ enabled }: { enabled?: boolean }) {
   );
 }
 export function Community(props: Props) {
+  const [draft, setDraft] = useState("");
   const { view } = props;
   const { cycle, innings } = view.game!.state;
   const [reports, setReports] = useState<Reports>();
@@ -332,15 +389,15 @@ export function Community(props: Props) {
     };
   }, [cycle, innings, view.summaryVersion, view.connected]);
   return (
-    <div className="competition">
-      <FanChat {...props} key={cycle} />
+    <div className="zone">
+      <FanChat {...props} key={cycle} draft={draft} setDraft={setDraft} />
       <Ask enabled={reports?.askAvailable} />
       {error && <p role="alert">Innings summaries unavailable. Retrying…</p>}
       {reports?.summaries.map((r) => (
         <section key={r.cycle + "-" + r.innings} className="panel card recap">
           <div className="row">
             <h2>
-              {r.battingTeam} · Innings {r.innings}
+              {team(r.battingTeam)} · Innings {r.innings}
             </h2>
             <span className="tag">Cycle {r.cycle}</span>
           </div>
@@ -349,7 +406,7 @@ export function Community(props: Props) {
               <p>AI innings summary</p>
               <ul>
                 {r.highlights.map((line) => (
-                  <li key={line}>{line}</li>
+                  <li key={line}>{matchText(line)}</li>
                 ))}
               </ul>
             </>

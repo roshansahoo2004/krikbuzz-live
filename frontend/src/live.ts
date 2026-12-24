@@ -1,4 +1,5 @@
 import {
+  currentAttack,
   score,
   type State,
   type Outcome,
@@ -14,6 +15,10 @@ export type Ball = {
   innings: number;
   over: number;
   delivery: number;
+  nonStriker?: string;
+  isLegal?: boolean;
+  overComplete?: boolean;
+  overRuns?: number;
   batter: string;
   bowler: string;
   batRuns: 0 | 1 | 2 | 3 | 4 | 6;
@@ -42,7 +47,12 @@ type Snapshot = Pick<
   scoreboard: ReturnType<typeof scoreboard>;
   lastSeq: number;
 };
-export type Game = { state: State; seq: number; feed: Ball[] };
+export type Game = {
+  state: State;
+  seq: number;
+  feed: Ball[];
+  archivedLines?: Map<number, string>;
+};
 export type Status =
   "Connecting" | "Live" | "Reconnecting" | "Offline" | "Error";
 export type View = {
@@ -111,12 +121,16 @@ export function apply(game: Game, ball: Ball): Game {
     throw Error("Invalid event");
   if (ball.seq <= game.seq) return game;
   if (ball.seq !== game.seq + 1) throw Error("Sequence gap");
-  const { next, snapshot } = score(game.state, outcome(ball));
+  // Reconnect can cross the bowling change. Replay the previous rotation
+  // until the server sends a delivery from its replacement.
+  const state =
+    ball.bowler === game.state.bowler ? game.state : currentAttack(game.state);
+  const { next, snapshot } = score(state, outcome(ball));
   if (
     ball.innings !== game.state.innings ||
     ball.cycle !== game.state.cycle ||
     ball.batter !== game.state.striker ||
-    ball.bowler !== game.state.bowler ||
+    ball.bowler !== state.bowler ||
     snapshot.scoreboard.runs !== ball.scoreboard.runs ||
     snapshot.scoreboard.legalBalls !== ball.scoreboard.legalBalls ||
     snapshot.scoreboard.wickets !== ball.scoreboard.wickets
@@ -125,7 +139,9 @@ export function apply(game: Game, ball: Ball): Game {
   return {
     state: next,
     seq: ball.seq,
-    feed: [ball, ...game.feed.slice(0, 15)],
+    archivedLines:
+      next.cycle === game.state.cycle ? game.archivedLines : undefined,
+    feed: [ball, ...game.feed.slice(0, 511)],
   };
 }
 
@@ -141,6 +157,14 @@ export function follow(render: (view: View) => void) {
     if (seq > game.seq) {
       lines.set(seq, text);
       if (lines.size > 32) lines.delete(lines.keys().next().value!);
+      return;
+    }
+    if (!game.feed.some((b) => b.seq === seq)) {
+      const archivedLines = new Map(game.archivedLines);
+      archivedLines.set(seq, text);
+      if (archivedLines.size > 512)
+        archivedLines.delete(archivedLines.keys().next().value!);
+      game = { ...game, archivedLines };
       return;
     }
     game = {

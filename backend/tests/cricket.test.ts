@@ -1,5 +1,7 @@
 import { it, expect } from "vitest";
+import { squads } from "../src/roster.js";
 import {
+  currentAttack,
   draw,
   score,
   scoreboard,
@@ -13,6 +15,55 @@ const dot = { kind: "legal", runs: 0 } as const;
 const wicket = { kind: "wicket", dismissal: "BOWLED" } as const;
 const wide = { kind: "wide", completed: 0 } as const;
 const noBall = { kind: "noBall", runs: 0 } as const;
+
+it.each(["IND", "AUS"] as const)(
+  "keeps %s batting order and selects five eligible bowlers",
+  (team) => {
+    const squad = squads[team];
+    expect(squad).toHaveLength(11);
+    const batting = startInnings(1, team === "IND" ? null : 1);
+    expect(batting.batting.map((p) => p.player)).toEqual(
+      squad.map((p) => team + "-" + p.battingOrder),
+    );
+    expect(squad.filter((p) => p.wicketkeeper).map((p) => p.name)).toEqual([
+      team === "IND" ? "Rishabh Pant" : "Matthew Wade",
+    ]);
+    let state = startInnings(1, team === "AUS" ? null : 1);
+    const counts = new Map<string, number>();
+    for (let i = 0; i < 20; i++) {
+      const bowler = squad.find((p) => p.id === state.bowler)!;
+      expect(bowler.wicketkeeper).toBe(false);
+      expect(["bowler", "all-rounder"]).toContain(bowler.role);
+      counts.set(bowler.id, (counts.get(bowler.id) ?? 0) + 1);
+      state = play(6, dot, state);
+      expect(state.bowler).not.toBe(bowler.id);
+    }
+    expect([...counts.values()]).toEqual([4, 4, 4, 4, 4]);
+  },
+);
+
+it("relieves a legacy keeper mid-over without rewriting saved deliveries or figures", () => {
+  const old = startInnings();
+  old.bowler = old.bowling[0]!.player = "AUS-7";
+  expect(currentAttack(old).bowling).toHaveLength(5);
+  const historical = score(old, wide);
+  expect(historical.ball.bowler).toBe("AUS-7");
+  const resumed = currentAttack(historical.next);
+  expect(historical.next.bowler).toBe("AUS-7");
+  expect(currentAttack(resumed)).toBe(resumed);
+  expect(score(resumed, dot).ball.bowler).toBe("AUS-5");
+  const later = play(119, dot, resumed);
+  expect(later.bowling.at(-1)).toMatchObject({
+    player: "AUS-7",
+    runs: 1,
+    legalBalls: 0,
+  });
+  expect(later.bowling[0]).toMatchObject({
+    player: "AUS-5",
+    runs: 0,
+    legalBalls: 24,
+  });
+});
 function play(
   count: number,
   outcome: Outcome = dot,

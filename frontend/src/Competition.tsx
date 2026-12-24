@@ -1,3 +1,4 @@
+import { Icon } from "./Graphics";
 import { useEffect, useState } from "react";
 import { api, ApiError, type Session } from "./api";
 import type { View } from "./live";
@@ -36,7 +37,12 @@ type Board = {
     settled: number;
   }[];
 };
-type Props = { view: View; account: Session | null; prompt: () => void };
+type Props = {
+  view: View;
+  account: Session | null;
+  prompt: () => void;
+  leaderboardFirst?: boolean;
+};
 
 function useRead<T>(
   path: string | null,
@@ -44,6 +50,7 @@ function useRead<T>(
   account?: Session | null,
 ) {
   const [result, setResult] = useState<{
+    path: string;
     key: string;
     data?: T;
     error?: string;
@@ -57,11 +64,11 @@ function useRead<T>(
     const timer = window.setTimeout(() => {
       api<T>(root + path, { auth: account, signal: abort.signal })
         .then((data) => {
-          if (!abort.signal.aborted) setResult({ key, data });
+          if (!abort.signal.aborted) setResult({ key, path, data });
         })
         .catch(() => {
           if (!abort.signal.aborted)
-            setResult({ key, error: "Unable to refresh." });
+            setResult({ key, path, error: "Unable to refresh." });
         });
     }, 60);
     return () => {
@@ -71,7 +78,9 @@ function useRead<T>(
   }, [key, path, account]);
   const ready = result?.key === key;
   return {
-    data: ready ? result.data : undefined,
+    // Keep the current cycle visible during invalidation. Writes require a fresh read.
+    data: result?.path === path ? result?.data : undefined,
+    ready,
     feedback:
       ready && result.error ? (
         <p role="alert">
@@ -154,7 +163,9 @@ function PickForm({
           {info.innings}
           {info.over && " · Over " + info.over}
         </p>
-        <strong className="tag">
+        <strong
+          className={"tag" + (pick || !live || !info.open ? " locked" : "")}
+        >
           {pick ? "Submitted" : !live || !info.open ? "Locked" : "Open"}
         </strong>
       </div>
@@ -179,7 +190,7 @@ function PickForm({
                 aria-pressed={choice === bucket}
                 onClick={() => choose(bucket)}
               >
-                {label(bucket)}
+                {bucket.replace("-", "–")} <small>runs</small>
               </button>
             ))}
           </fieldset>
@@ -208,10 +219,20 @@ export function resultText(p: PickRow) {
   if (p.status === "VOID") return "Void · over not played";
   if (p.status === "PENDING") return "Pending settlement";
   return (
-    p.actualRuns + " runs (" + p.actualBucket + ") · +" + p.points + " pts"
+    p.actualRuns +
+    (p.actualRuns === 1 ? " run (" : " runs (") +
+    p.actualBucket +
+    ") · +" +
+    p.points +
+    " pts"
   );
 }
-export function Competition({ view, account, prompt }: Props) {
+export function Competition({
+  view,
+  account,
+  prompt,
+  leaderboardFirst,
+}: Props) {
   const state = view.game!.state;
   const [revision, refresh] = useState(0);
   const [notice, setNotice] = useState("");
@@ -244,13 +265,17 @@ export function Competition({ view, account, prompt }: Props) {
     account,
   );
   const live =
+    windowInfo.ready &&
     view.status === "Live" &&
     info?.cycle === state.cycle &&
     info.innings === state.innings;
   return (
-    <div className="competition">
-      <section className="panel card">
-        <h2>Predict the next over</h2>
+    <div className={"competition" + (leaderboardFirst ? " ranked" : "")}>
+      <section className="panel card pick">
+        <h2>
+          <Icon name="target" />
+          Predict the next over
+        </h2>
         {info ? (
           <PickForm
             key={targetKey(info)}
@@ -269,13 +294,17 @@ export function Competition({ view, account, prompt }: Props) {
         )}
         {notice && <p role="status">{notice}</p>}
         <small>
-          10 pts for the right range · 3 for a neighboring range · 0 otherwise.
+          <b>+10</b> exact · <b>+3</b> adjacent · <b>0</b> otherwise.
+          <br />
           Extras count. Picks close on the first delivery.
         </small>
       </section>
       <section className="panel card ranks">
         <div className="row">
-          <h2>Leaderboard</h2>
+          <h2>
+            <Icon name="cup" />
+            Leaderboard
+          </h2>
           {state.cycle > 1 ? (
             <select
               aria-label="Competition cycle"
@@ -349,7 +378,18 @@ export function Competition({ view, account, prompt }: Props) {
                   <span>
                     Inn {p.innings} · Over {p.over} · {label(p.bucket)}
                   </span>
-                  <b>{resultText(p)}</b>
+                  <b>
+                    {p.status === "SETTLED" && (
+                      <span className="tag">
+                        {p.points === 10
+                          ? "Exact"
+                          : p.points === 3
+                            ? "Adjacent"
+                            : "Miss"}
+                      </span>
+                    )}{" "}
+                    {resultText(p)}
+                  </b>
                 </li>
               ))}
             </ul>

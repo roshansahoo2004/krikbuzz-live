@@ -1,6 +1,24 @@
 # Krikbuzz Live
 
-AccioJob Full Stack Developer Round 2. React follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides authentication, predictions, rankings, chat and grounded questions. PostgreSQL owns the delivery log, scoring, approved messages and AI jobs. Redis carries notifications and distributed limits. **All matches, players, events and statistics are simulated.**
+AccioJob Full Stack Developer Round 2. React follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides authentication, predictions, rankings, chat and grounded questions. PostgreSQL owns the delivery log, scoring, approved messages and AI jobs. Redis carries notifications and distributed limits. **Simulated cricket match featuring real player names. Scores, events and performances are computer-generated. Not an official live broadcast.**
+
+## Phase 6 match centre
+
+The six navigation links open real views without replacing the match subscription. The live page includes a score, recent attempts, partnerships, commentary, predictions and an over chart. Use **Full scorecard** to select either team at any time. While India bats, Australia’s tab shows its Playing XI, roles and live bowling figures. The XI changes to the batting card when the chase begins. Your team selection survives live updates and reconnects. Use **Match Statistics** to compare both teams and **Fan Zone** for chat, questions and recaps. The profile menu contains Log out. Choose System, Light or Dark from the theme menu.
+
+India and Australia use fixed historical selections inspired by the 2024 T20 World Cup squads. These selections do not represent current official playing XIs. See [the shared roster](backend/src/roster.ts) for batting order, roles and bowling eligibility. The browser maps stable IDs to display names only in cricket content. Older commentary is paged within the current cycle. Scroll inside the timeline to hold your place and use **Latest** to resume following. A dashed bar or hollow point indicates an unfinished over. Expand **View over data** for a table.
+
+For local UI work without background Groq requests, start PostgreSQL and Redis, set `$env:AI_ENABLED="false"` in PowerShell and run `npm.cmd run dev`. Leave the variable unset to use your existing backend configuration. Public scores and standard statistical questions still work when AI is disabled. Sending chat requires successful moderation.
+
+After building, run the responsive Chrome check in a new PowerShell session with local Compose services already running.
+
+```powershell
+$env:UI_FLOW="1"
+node --env-file=backend/.env scripts/browser-check.mjs
+Remove-Item Env:UI_FLOW
+```
+
+This uses ports 4201 and 5201, an isolated schema and no provider requests. It writes desktop and mobile light and dark captures plus scorecard and statistics images under ignored `.local/`. The other browser modes below use 4199 and 5199. Run one mode per process. See [verification results](docs/ARCHITECTURE.md#phase-6-match-centre).
 
 ## Phase 5 setup
 
@@ -26,7 +44,7 @@ npm.cmd run db:deploy
 npm.cmd run dev
 ```
 
-Open http://localhost:5173 in two windows. Ask for the current score and check the displayed overs. A question about tomorrow's winner should receive a refusal. Log in to chat and send a message. Check it appears once in both windows and after refresh. Submit six times within ten seconds and check the retry delay. Look for an in-place change from **Score data** to **AI** and a three-item summary when an innings ends.
+Open http://localhost:5173 in two windows. Open Fan Zone and ask for the current score and check the displayed overs. A question about tomorrow's winner should receive a refusal. Log in to chat and send a message. Check it appears once in both windows and after refresh. Use the controlled community flow below to test the sixth attempt and retry timing without using real quota. Look for an in-place change from **Score data** to **AI** and a three-item summary when an innings ends.
 
 With AI disabled or no key, standard questions still work, chat fails closed, and new delivery and innings jobs wait in PostgreSQL. A key enables continuous requests including any backlog. Check [account limits](https://console.groq.com/settings/limits) and billing first. Set AI_ENABLED=false on every replica to pause inference. The free allowance cannot cover continuous commentary. See the [worker design and cost discussion](docs/ARCHITECTURE.md#phase-5-chat-and-grounded-ai).
 
@@ -88,7 +106,7 @@ npm.cmd run db:deploy
 npm.cmd run dev
 ```
 
-Open http://localhost:5173. Watch the live indicator, sequence, score, recent balls and feed change. Switch between batting and bowling. In browser developer tools, inspect the /ws frames under Network. Select Offline for six seconds and then restore the network. Check that the browser reconnects from the previous sequence and applies the intervening balls. Compare the feed to the public history endpoint. Try a narrow viewport and keyboard tab navigation. See [the protocol](docs/API_CONTRACT.md) and [the technical walkthrough](docs/ARCHITECTURE.md).
+Open http://localhost:5173. Watch the live indicator, sequence, score, recent balls and feed change. Open Scorecard to view the batting and bowling tables. In browser developer tools, inspect the /ws frames under Network. Select Offline for six seconds and then restore the network. Check that the browser reconnects from the previous sequence and applies the intervening balls. Compare the feed to the public history endpoint. Try a narrow viewport and keyboard tab navigation. See [the protocol](docs/API_CONTRACT.md) and [the technical walkthrough](docs/ARCHITECTURE.md).
 
 Vite proxies /api and /ws to port 4000. Use the exact frontend origin configured in backend CORS_ORIGINS. For production serve frontend/dist over HTTPS, forward /api and /ws to the same backend pool with HTTP/1.1 Upgrade and Connection headers, and configure an idle timeout above the heartbeat interval (e.g. 60 seconds). For separate hosts set VITE_API_URL to an origin without trailing slash and VITE_WS_URL to the full wss://host/ws endpoint before building. See frontend/.env.example. Set CORS_ORIGINS to the production page origin. These frontend values are public.
 
@@ -166,7 +184,7 @@ Tests require a migrated development PostgreSQL database and Redis. Use isolated
 
 ## Browser check
 
-With Google Chrome installed and ports 4000 and 5173 free, run `npm run build` then `node --env-file=backend/.env scripts/browser-check.mjs` from the root. Use local Compose and the default Vite endpoints. The Playwright check uses an accelerated simulator in its own temporary PostgreSQL schema. It verifies updates, mobile layout, the bowling table, offline recovery, the chase and a fresh cycle. Screenshots go to the ignored .local directory.
+With Google Chrome installed and ports 4201 and 5201 free, run `npm run build` then `node --env-file=backend/.env scripts/browser-check.mjs` from the root. Use local Compose. The Playwright check uses an accelerated simulator in its own temporary PostgreSQL schema. It verifies updates, mobile layout, the bowling table, offline recovery, the chase and a fresh cycle. Screenshots go to the ignored .local directory.
 
 ## WebSocket load checks
 

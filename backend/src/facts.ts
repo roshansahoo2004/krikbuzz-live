@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Provider } from "./ai.js";
 import type { PrismaClient, Prisma } from "./generated/prisma/client.js";
-import { scoreboard, teams, type State } from "./cricket.js";
+import { currentAttack, scoreboard, teams, type State } from "./cricket.js";
 import { HttpError } from "./errors.js";
 import { sequence } from "./simulator.js";
 
@@ -217,7 +217,7 @@ export async function ask(
             " at the other end.";
           break;
         case "bowling":
-          answer = s.bowler + " is bowling.";
+          answer = currentAttack(s).bowler + " is bowling.";
           break;
         case "extras":
           answer =
