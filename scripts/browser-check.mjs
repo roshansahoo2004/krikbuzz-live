@@ -4,6 +4,7 @@ import { URL } from "node:url";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
+import { ballView } from "../backend/dist/simulator.js";
 import { database } from "../backend/dist/database.js";
 const db = database(process.env.DATABASE_URL);
 const children = [];
@@ -41,7 +42,8 @@ import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { checkPreview } from "./preview-check.mjs";
 import { communityCheck } from "./community-check.mjs";
-const community = process.env.COMMUNITY_FLOW === "1";
+const commentary = process.env.COMMENTARY_FLOW === "1";
+const community = commentary || process.env.COMMUNITY_FLOW === "1";
 const pwa = process.env.PWA_FLOW === "1";
 const keys = generateVAPIDKeys();
 const schema = "browser_" + randomUUID().replaceAll("-", "");
@@ -51,7 +53,7 @@ let browser, vite;
 const preview = process.env.PREVIEW_FLOW === "1";
 const fans = community || preview || process.env.FAN_FLOW === "1";
 const apiPort = fans ? 4199 : 4201;
-const pagePort = fans ? 5199 : 5201;
+const pagePort = commentary ? 4173 : fans ? 5199 : 5201;
 const origin = "http://127.0.0.1:" + pagePort;
 await db.$executeRawUnsafe('CREATE SCHEMA "' + schema + '"');
 try {
@@ -84,31 +86,32 @@ try {
       : {}),
     CORS_ORIGINS: origin,
   });
-  vite = pwa
-    ? await production({
-        root: "frontend",
-        preview: {
-          host: "127.0.0.1",
-          port: pagePort,
-          strictPort: true,
-          proxy: {
-            "/api": "http://127.0.0.1:" + apiPort,
-            "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
+  vite =
+    pwa || commentary
+      ? await production({
+          root: "frontend",
+          preview: {
+            host: "127.0.0.1",
+            port: pagePort,
+            strictPort: true,
+            proxy: {
+              "/api": "http://127.0.0.1:" + apiPort,
+              "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
+            },
           },
-        },
-      })
-    : await createServer({
-        root: "frontend",
-        server: {
-          host: "127.0.0.1",
-          port: pagePort,
-          proxy: {
-            "/api": "http://127.0.0.1:" + apiPort,
-            "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
+        })
+      : await createServer({
+          root: "frontend",
+          server: {
+            host: "127.0.0.1",
+            port: pagePort,
+            proxy: {
+              "/api": "http://127.0.0.1:" + apiPort,
+              "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
+            },
           },
-        },
-      });
-  if (!pwa) await vite.listen();
+        });
+  if (!pwa && !commentary) await vite.listen();
   const options = {
     channel: "chrome",
     headless: true,
@@ -150,7 +153,91 @@ try {
   const first = await report();
   console.log(first);
   assert(!first.overflow);
-  if (pwa) {
+  if (commentary) {
+    const feed = page.locator(".timeline");
+    await page
+      .locator(".end-over")
+      .filter({ hasText: "CRR" })
+      .first()
+      .waitFor();
+    await feed
+      .getByText(/AI commentary/)
+      .first()
+      .waitFor();
+    await feed
+      .getByText(/Simulated commentary/)
+      .first()
+      .waitFor();
+    await page.evaluate(
+      () => (globalThis.document.documentElement.dataset.theme = "dark"),
+    );
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await feed.screenshot({
+      path: ".local/commentary-dark.png",
+      animations: "disabled",
+    });
+    await page.evaluate(
+      () => (globalThis.document.documentElement.dataset.theme = "light"),
+    );
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 860 });
+      assert(!(await report()).overflow);
+      if (width === 390)
+        await feed.screenshot({
+          path: ".local/commentary-mobile.png",
+          animations: "disabled",
+        });
+    }
+    await feed.getByRole("button", { name: "Highlights" }).click();
+    await page.locator(".feed li").first().waitFor();
+    await feed.screenshot({
+      path: ".local/commentary-highlights.png",
+      animations: "disabled",
+    });
+    await feed.getByRole("button", { name: "Highlights" }).click();
+    await feed.getByRole("button", { name: "Older balls" }).click();
+    const top = page.locator(".feed li").first();
+    const seq = await top.getAttribute("data-seq");
+    await sleep(650);
+    assert.equal(await top.getAttribute("data-seq"), seq);
+    await feed.getByRole("button", { name: /Latest/ }).click();
+    await page.waitForFunction(
+      () => !!globalThis.navigator.serviceWorker.controller,
+    );
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator(".feed li").first().waitFor();
+    console.log("Offline commentary", await report());
+    await context.setOffline(false);
+    await page.locator(".Live").waitFor();
+    console.log("Production preview", origin, "restored", await report());
+    const test = database(url.href);
+    try {
+      const entries = await test.ball.findMany({ orderBy: { seq: "desc" } });
+      console.log(
+        "Controlled provider coverage",
+        entries.filter((b) => b.commentary).length,
+        entries.length,
+      );
+      for (const fn of [
+        (b) => b.wicketKind,
+        (b) => b.batRuns === 6,
+        (b) => b.batRuns === 4,
+        (b) => b.wides,
+        (b) => b.batRuns === 1,
+      ]) {
+        const entry = entries.find(fn);
+        if (entry)
+          console.log(
+            "Example",
+            Number(entry.seq),
+            ballView({ ...entry, commentary: null }).commentary,
+          );
+      }
+    } finally {
+      await test.$disconnect();
+    }
+  } else if (pwa) {
     const { checkPwa } = await import("./pwa-check.mjs");
     await checkPwa(page, origin);
   } else if (process.env.UI_FLOW === "1") {

@@ -6,6 +6,11 @@ export type Budget = { rpm: number; rpd: number; tpm: number; tpd: number };
 // Admission ceilings from the published free plan. Groq's normal headers
 // only describe RPD and TPM. Keep observed values separate from estimates.
 export function ceilings(model: string): Budget {
+  // These are local safety budgets, not claimed account entitlements.
+  if (model.startsWith("gemini:"))
+    return { rpm: 5, rpd: 100, tpm: 16000, tpd: 300000 };
+  if (model.startsWith("openrouter:"))
+    return { rpm: 20, rpd: 50, tpm: 16000, tpd: 150000 };
   return {
     rpm: model === safeguard ? 3 : 10,
     rpd: 100,
@@ -132,8 +137,12 @@ export class Quota {
   }
   private keys(model: string) {
     const key = this.prefix + model;
+    // All free variants draw on one account-wide request budget.
+    const pool = model.startsWith("openrouter:")
+      ? this.prefix + "openrouter:free"
+      : key;
     return [
-      key + ":calls",
+      pool + ":calls",
       key + ":pause",
       key + ":background",
       this.prefix + "verify",
@@ -196,6 +205,12 @@ export class Quota {
         JSON.stringify(limits),
         { EX: 86400 },
       );
+  }
+  async invalid(identity: string) {
+    return (await this.redis.exists(this.prefix + "invalid:" + identity)) > 0;
+  }
+  async reject(identity: string) {
+    await this.redis.set(this.prefix + "invalid:" + identity, "1");
   }
   async verification() {
     const key = this.prefix + "verify",

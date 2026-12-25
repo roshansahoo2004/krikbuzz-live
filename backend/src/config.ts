@@ -4,11 +4,40 @@ import { z } from "zod";
 const origin = z
   .url({ protocol: /^https?$/ })
   .refine((value) => new URL(value).origin === value);
-const model = z
+const model = z.string().regex(/^openai\/gpt-oss-(?:20b|120b)$/);
+const provider = z.enum(["groq", "gemini", "openrouter"]);
+export type ProviderName = z.infer<typeof provider>;
+const order = z
   .string()
-  .trim()
-  .regex(/^[\w./-]+$/);
+  .transform((s) => s.split(",").map((p) => p.trim()))
+  .pipe(
+    z
+      .array(provider)
+      .min(1)
+      .max(3)
+      .refine((a) => new Set(a).size === a.length),
+  );
+const flash = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z.literal("gemini-3.1-flash-lite").default("gemini-3.1-flash-lite"),
+);
 const schema = z.object({
+  AI_FREE_ONLY: z.literal("true").default("true"),
+  AI_PROVIDER_ORDER: order.prefault("groq,gemini,openrouter"),
+  AI_COMMENTARY_ORDER: order.optional(),
+  AI_ASK_ORDER: order.optional(),
+  AI_SUMMARY_ORDER: order.optional(),
+  AI_MODERATION_ORDER: order.optional(),
+  GEMINI_API_KEY: z.string().trim().optional(),
+  GEMINI_COMMENTARY_MODEL: flash,
+  GEMINI_ASK_MODEL: flash,
+  GEMINI_SUMMARY_MODEL: flash,
+  GEMINI_MODERATION_MODEL: flash,
+  OPENROUTER_API_KEY: z.string().trim().optional(),
+  OPENROUTER_MODEL: z
+    .string()
+    .regex(/^(?:openrouter\/free|[\w~-]+\/[\w.-]+:free)$/)
+    .default("openrouter/free"),
   VAPID_PUBLIC_KEY: z.string().trim().optional(),
   VAPID_PRIVATE_KEY: z.string().trim().optional(),
   VAPID_SUBJECT: z.string().trim().optional(),
@@ -20,7 +49,9 @@ const schema = z.object({
   AI_MAX_CONCURRENCY: z.coerce.number().int().min(2).max(16).default(2),
   GROQ_API_KEY: z.string().trim().optional(),
   GROQ_COMMENTARY_MODEL: model.default("openai/gpt-oss-20b"),
-  GROQ_MODERATION_MODEL: model.default("openai/gpt-oss-safeguard-20b"),
+  GROQ_MODERATION_MODEL: model
+    .or(z.literal("openai/gpt-oss-safeguard-20b"))
+    .default("openai/gpt-oss-safeguard-20b"),
   GROQ_ASK_MODEL: model.default("openai/gpt-oss-120b"),
   GROQ_SUMMARY_MODEL: model.default("openai/gpt-oss-120b"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),

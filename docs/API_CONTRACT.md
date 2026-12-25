@@ -1,5 +1,15 @@
 # Krikbuzz Live API
 
+## Commentary and provider routing
+
+All existing routes, authorization and sequence semantics remain in force. The same public ball serializer serves HTTP history, archive, admin simulation and WebSockets. New balls add optional `detail` to the persisted snapshot and delivery view. It contains length, line, variation, shot, direction, contact, fielding, boundary, dismissal, batterRuns, faced, bowlerWickets, stand, milestones and phase. Nullable fields indicate inapplicable or unavailable facts. Stand includes extras and refers to the partnership ending on a wicket. Historical records can omit detail. Stable player IDs remain the wire format.
+
+The immediate `commentary` string uses source `fallback` and the browser label **Simulated commentary**. A committed model selection uses `ai` and **AI commentary**. Models choose among grounded clauses. A commentary patch still references an existing seq and never advances the ball cursor. The updates=1 channel accepts up to 500 characters for this patch. Milestones stay associated with the ball even after a patch. The calculated end-of-over report is a browser view with no extra inference.
+
+GET /api/matches/demo/ai-metrics remains ADMIN-only and sends Cache-Control no-store. Existing jobs and completionRate include both summary and commentary work. The separate commentaryCoverage object counts every stored demo delivery once. Fields are balls, ai, local, aiPercent and localPercent. Percentages are null on an empty ledger. Historical lines count toward this lifetime figure. Deferred rows appear as commentary jobs with status deferred.
+
+The provider object includes enabled, active, task order, successfulFailovers and a providers array. Per-provider entries include configured models, local availability by task, authenticationRejected, lastSuccess (Unix ms or null), lastFailure (category or null), request and token counters, recent sanitized results, backgroundUntil, circuits and usage. Each usage entry separates local ceilings, Redis rolling reservations and observed headers. Unknown provider limits remain null. Counters reset per process, Redis admission covers cooperating processes and PostgreSQL coverage survives restarts. No keys, drafts, prompts or raw provider responses are returned. The existing public /ask response remains exactly `{ "answer": "..." }`.
+
 ## Phase 7 Web Push
 
 Push routes return JSON with Cache-Control no-store. Except for the public key, every route requires the existing verified Bearer token. Devices belong to one account. Use the device UUID returned by registration. The filter is the **batting** team losing a wicket, one of IND, AUS or ALL.
@@ -393,6 +403,6 @@ Use **updates=1** on the existing WebSocket to receive these additional public u
 
 Only type ball advances since. Commentary references an existing seq. Reconcile from HTTP after reconnect. Chat IDs and cycle/innings identify updates independently of delivery order.
 
-GET /api/matches/demo/ai-metrics requires ADMIN. It reports job counts by kind and status, including deferred commentary, and completionRate (done divided by all work, null when empty). Provider includes process counters, active requests, per-model circuits, recent task status and request token counts. For each model, usage includes local ceilings, Redis rolling estimates (rpm/rpd/tpm/tpd, delay and cooldowns in ms) and the most recent shared provider header observation if available. Reset times are Unix milliseconds. Null means unavailable. Estimates cover only processes sharing this Redis namespace.
+GET /api/matches/demo/ai-metrics requires ADMIN. It reports job counts by kind and status, including deferred commentary, and completionRate (done divided by all work, null when empty). Each provider includes process counters, active requests, per-model circuits, recent task status and request token counts. For each model, usage includes local ceilings, Redis rolling estimates (rpm/rpd/tpm/tpd, delay and cooldowns in ms) and the most recent shared provider header observation if available. Reset times are Unix milliseconds. Null means unavailable. Estimates cover only processes sharing this Redis namespace.
 
 A rejected message returns 422. An unavailable or ambiguous chat safety check returns 503 with `{"error":"..."}` and Retry-After in whole seconds when a delay is known. No rejected or unverified message is stored. The independent five-attempt chat limit still returns 429.

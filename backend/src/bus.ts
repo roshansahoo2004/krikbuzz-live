@@ -18,7 +18,7 @@ const update = z.discriminatedUnion("type", [
     type: z.literal("commentary"),
     matchId: z.string(),
     seq: z.int().positive(),
-    commentary: z.string().max(300),
+    commentary: z.string().max(500),
     source: z.literal("ai"),
   }),
   z.strictObject({

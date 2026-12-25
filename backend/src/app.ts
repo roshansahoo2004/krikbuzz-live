@@ -10,7 +10,8 @@ import { authRouter } from "./auth.js";
 import { errorHandler } from "./errors.js";
 import { matches } from "./matches.js";
 import { Simulator } from "./simulator.js";
-import { Groq, type Provider } from "./ai.js";
+import { RouterAI } from "./routing.js";
+import type { Provider } from "./ai.js";
 import { Quota } from "./quota.js";
 import { community } from "./community.js";
 import { pushRoutes, type Send } from "./push.js";
@@ -40,7 +41,7 @@ export function createApp(
   redis: ReturnType<typeof redisClient>,
   prefix = "krikbuzz:auth:",
   simulator = new Simulator(db, config.SIMULATOR_INTERVAL_MS),
-  ai: Provider = new Groq(config, fetch, { quota: new Quota(redis) }),
+  ai: Provider = new RouterAI(config, fetch, { quota: new Quota(redis) }),
   announce: Announce = () => {},
   sendPush?: Send,
 ) {

@@ -74,6 +74,26 @@ it("rebuilds an offline card with exact scores, identities, extras, timestamp an
       .seq,
   ).toBe(105);
 });
+it("preserves local and AI commentary and milestones during offline reconstruction", () => {
+  const { game, rows } = make(events);
+  Object.assign(rows[0]!, { source: "fallback", commentary: "Wide!" });
+  Object.assign(rows[2]!, {
+    source: "ai",
+    commentary: "FOUR!",
+    detail: { milestones: ["A fifty."], private: "omit" },
+  });
+  expect(saveScore(game, rows, Date.now())).toBe(true);
+  expect(loadScore()?.feed[1]).toMatchObject({
+    source: "ai",
+    commentary: "FOUR!",
+    detail: { milestones: ["A fifty."] },
+  });
+  expect(loadScore()?.feed[3]).toMatchObject({
+    source: "fallback",
+    commentary: "Wide!",
+  });
+  expect(values.get(scoreKey)).not.toContain("omit");
+});
 it("overwrites a prior cycle and bounds the saved history", () => {
   for (const n of [1, 2]) {
     const { game, rows } = make(events, n);

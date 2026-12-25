@@ -1,7 +1,7 @@
 import { memo, useState, useRef, useLayoutEffect } from "react";
 import { lineup, scoreboard, type State } from "../../backend/src/cricket";
 import { Icon, Shirt, Flag } from "./Graphics";
-import { badge, team, matchText, player, type Period } from "./match";
+import { analyse, badge, team, matchText, player, type Period } from "./match";
 import type { Game, Ball, Status } from "./live";
 function count(value: number, noun: string) {
   return value + " " + noun + (value === 1 ? "" : "s");
@@ -218,7 +218,44 @@ export function Crease({
   );
 }
 
-const Entry = memo(function Entry({ b }: { b: Ball }) {
+export function overReport(rows: Ball[], end: Ball) {
+  const { scoreboard: s } = end;
+  const balls = rows.filter(
+    (b) =>
+      b.innings === end.innings && b.cycle === end.cycle && b.seq <= end.seq,
+  );
+  // A partial bootstrap window cannot establish full innings figures.
+  if (
+    balls[0]?.over !== 1 ||
+    balls[0]?.delivery !== 1 ||
+    end.seq - balls[0].seq + 1 !== balls.length
+  )
+    return;
+  const { batting, bowling } = analyse(balls, end.innings);
+  const wickets = balls.filter((b) => b.over === end.over && b.wicket).length;
+  const batters = batting
+    .slice(0, s.wickets + 2)
+    .filter(
+      (p) =>
+        !p.out &&
+        (!end.inningsComplete || p.balls || p.player === end.nonStriker),
+    )
+    .map((p) => `${player(p.player)} ${p.runs} (${p.balls})`);
+  const spell = bowling.find((p) => p.player === end.bowler)!;
+  return [
+    count(wickets, "wicket"),
+    `${team(s.battingTeam)} ${s.runs}/${s.wickets}`,
+    `CRR ${s.runRate.toFixed(2)}`,
+    !end.inningsComplete && s.requiredRunRate !== null
+      ? `RRR ${s.requiredRunRate.toFixed(2)}`
+      : null,
+    ...batters,
+    `${player(end.bowler)} ${spell.wickets}/${spell.runs} (${spell.overs})`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+const Entry = memo(function Entry({ b, report }: { b: Ball; report?: string }) {
   const pos = b.scoreboard.legalBalls;
   const ballNumber =
     b.over -
@@ -226,11 +263,17 @@ const Entry = memo(function Entry({ b }: { b: Ball }) {
     "." +
     (pos - (b.over - 1) * 6 + (b.extras.wides || b.extras.noBalls ? 1 : 0));
   return (
-    <li>
+    <li
+      data-seq={b.seq}
+      className={
+        b.wicket ? "key-wicket" : b.batRuns >= 4 ? "key-boundary" : undefined
+      }
+    >
       {b.overComplete && (
         <div className="end-over">
           End of over {b.over}
           {b.overRuns !== undefined && " · " + count(b.overRuns, "run")}
+          {report && <span> · {report}</span>}
         </div>
       )}
       <div className="delivery">
@@ -243,7 +286,10 @@ const Entry = memo(function Entry({ b }: { b: Ball }) {
           <p>{matchText(b.commentary ?? badge(b)[2])}</p>
           <small>
             Inn {b.innings} ·{" "}
-            {b.source === "ai" ? "AI commentary" : "Score data"}
+            {b.source === "ai" ? "AI commentary" : "Simulated commentary"}
+            {!!b.detail?.milestones.length && (
+              <strong className="milestone"> · Milestone</strong>
+            )}
             {b.inningsComplete ? " · Innings closed" : ""}
           </small>
         </div>
@@ -259,7 +305,9 @@ export function Timeline({ rows }: { rows: Ball[] }) {
   const [important, filter] = useState(false);
   const list = useRef<HTMLOListElement>(null);
   const visible = important
-    ? rows.filter((b) => b.wicket || b.batRuns >= 4)
+    ? rows.filter(
+        (b) => b.wicket || b.batRuns >= 4 || b.detail?.milestones.length,
+      )
     : rows;
   const first =
     anchor === undefined ? -1 : visible.findLastIndex((b) => b.seq <= anchor);
@@ -303,13 +351,17 @@ export function Timeline({ rows }: { rows: Ball[] }) {
         }}
       >
         {current.map((b) => (
-          <Entry b={b} key={b.seq} />
+          <Entry
+            b={b}
+            key={b.seq}
+            report={b.overComplete ? overReport(rows, b) : undefined}
+          />
         ))}
       </ol>
       {!current.length && (
         <p className="note">
           {important
-            ? "No boundaries or wickets yet."
+            ? "No boundaries, wickets or milestones yet."
             : "Waiting for the first delivery."}
         </p>
       )}

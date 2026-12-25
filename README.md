@@ -2,6 +2,49 @@
 
 AccioJob Full Stack Developer Round 2. React follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides authentication, predictions, rankings, chat and grounded questions. PostgreSQL owns the delivery log, scoring, approved messages and AI jobs. Redis carries notifications and distributed limits. **Simulated cricket match featuring real player names. Scores, events and performances are computer-generated. Not an official live broadcast.**
 
+## Phase 7 refinement · Commentary and inference
+
+Each new delivery carries locally simulated details, including line, length, stroke and outcome. **Simulated commentary** is immediate. **AI commentary** means a model composed the line from verified clause choices and the job committed. Open Highlights for boundaries, wickets and milestones. Full over reports require the innings history. Historic rows without detail keep their original facts. No database migration or new package is required.
+
+Use the server-only settings in [backend/.env.example](backend/.env.example). Keep your current backend/.env and add only missing values. The defaults use Groq GPT-OSS, Gemini 3.1 Flash-Lite and OpenRouter's free router. The app starts without any of these keys. Never use a VITE_ prefix.
+
+```dotenv
+AI_ENABLED=true
+AI_FREE_ONLY=true
+AI_PROVIDER_ORDER=groq,gemini,openrouter
+AI_TIMEOUT_MS=8000
+AI_MAX_CONCURRENCY=2
+GROQ_API_KEY=
+GROQ_COMMENTARY_MODEL=openai/gpt-oss-20b
+GROQ_MODERATION_MODEL=openai/gpt-oss-safeguard-20b
+GROQ_ASK_MODEL=openai/gpt-oss-120b
+GROQ_SUMMARY_MODEL=openai/gpt-oss-120b
+GEMINI_API_KEY=
+GEMINI_COMMENTARY_MODEL=gemini-3.1-flash-lite
+GEMINI_ASK_MODEL=gemini-3.1-flash-lite
+GEMINI_SUMMARY_MODEL=gemini-3.1-flash-lite
+GEMINI_MODERATION_MODEL=gemini-3.1-flash-lite
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=openrouter/free
+```
+
+Optionally set AI_COMMENTARY_ORDER, AI_MODERATION_ORDER, AI_ASK_ORDER or AI_SUMMARY_ORDER to comma-separated eligible providers. For example, use AI_ASK_ORDER=groq,gemini to keep questions away from the free router. OpenRouter never moderates. Gemini currently admits only the reviewed model above. OpenRouter also accepts an explicit vendor/model:free. Verify that any pinned model supports the task. No paid mode, alternate accounts or local model downloads are included.
+
+**Check billing first.** Use unbilled Groq and Google projects. The app limits eligible models, but cannot tell whether your Google or Groq project has billing enabled. Check [Google pricing](https://ai.google.dev/gemini-api/docs/pricing), [your project limits](https://aistudio.google.com/rate-limit), [Groq limits](https://console.groq.com/docs/rate-limits) and [OpenRouter free limits](https://openrouter.ai/pricing). Free services may process or retain submitted data. The [architecture notes](docs/ARCHITECTURE.md#commentary-and-provider-routing) describe privacy, timeouts, quota assumptions, measured results and coverage. All replicas must use the same Redis database.
+
+For a local preview follow the startup steps below. Leave AI_ENABLED=false for development without external calls. To enable configured inference in a new terminal, omit that override. With inference enabled the worker processes live and pending deliveries automatically. At the default cadence the local budgets cover at most 1,320 of 43,200 deliveries per day before other work. The simulator continues with detailed local commentary.
+
+Run after building from the root. The first check uses isolated Chrome on port 4173 and the second uses controlled outages on ports 4100 and 4101. Stop other previews on those ports first.
+
+```powershell
+$env:COMMENTARY_FLOW="1"
+node --env-file=backend/.env scripts/browser-check.mjs
+Remove-Item Env:COMMENTARY_FLOW
+node --env-file=backend/.env scripts/outage-load.mjs
+```
+
+**Opt-in live test** with AI enabled, at least three stored deliveries and a completed innings. Run `node --env-file=backend/.env scripts/providers-live.mjs`. It uses up to five calls per configured Groq or Gemini provider and three on OpenRouter, one per eligible stage. Optional arguments restrict it to one provider and stage, for example `node --env-file=backend/.env scripts/providers-live.mjs gemini commentary`. The script shares reservations, temporarily holds background admissions and never writes test answers to the ledger.
+
 ## Phase 7 · Install, save scores and follow wickets
 
 From the repository root, with the existing backend/.env and local PostgreSQL and Redis, run the following in PowerShell. Leave the key-generation step out if alerts are unnecessary or keys already exist. Replace the sample contact with an address you control.
@@ -64,7 +107,7 @@ Remove-Item Env:UI_FLOW
 
 This uses ports 4201 and 5201, an isolated schema and no provider requests. It writes desktop and mobile light and dark captures plus scorecard and statistics images under ignored `.local/`. The other browser modes below use 4199 and 5199. Run one mode per process. See [verification results](docs/ARCHITECTURE.md#phase-6-match-centre).
 
-## Phase 5 setup
+## Phase 5 setup (original Groq-only configuration)
 
 Keep your existing ignored backend/.env. Add the following server settings once. Create a key in the [Groq console](https://console.groq.com/keys) and fill in the blank locally. Never use a VITE_ variable for it.
 
@@ -90,7 +133,7 @@ npm.cmd run dev
 
 Open http://localhost:5173 in two windows. Open Fan Zone and ask for the current score and check the displayed overs. A question about tomorrow's winner should receive a refusal. Log in to chat and send a message. Check it appears once in both windows and after refresh. Use the controlled community flow below to test the sixth attempt and retry timing without using real quota. Look for an in-place change from **Score data** to **AI** and a three-item summary when an innings ends.
 
-With AI disabled or no key, standard questions still work, chat fails closed, and new delivery and innings jobs wait in PostgreSQL. A key enables continuous requests including any backlog. Check [account limits](https://console.groq.com/settings/limits) and billing first. Set AI_ENABLED=false on every replica to pause inference. The free allowance cannot cover continuous commentary. See the [worker design and cost discussion](docs/ARCHITECTURE.md#phase-5-chat-and-grounded-ai).
+With AI disabled or no configured provider, standard questions still work, chat fails closed, and new delivery and innings jobs wait in PostgreSQL. A key enables continuous requests including any backlog. Check [account limits](https://console.groq.com/settings/limits) and billing first. Set AI_ENABLED=false on every replica to pause inference. The free allowance cannot cover continuous commentary. See the [worker design and cost discussion](docs/ARCHITECTURE.md#phase-5-chat-and-grounded-ai).
 
 ### Phase 5 verification
 

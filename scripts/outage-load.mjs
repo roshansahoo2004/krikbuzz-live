@@ -1,7 +1,8 @@
+import console from "node:console";
 import process from "node:process";
 import { randomUUID, randomBytes } from "node:crypto";
 import { generateVAPIDKeys } from "web-push";
-import { Simulator } from "../backend/dist/simulator.js";
+import { Simulator, ballView } from "../backend/dist/simulator.js";
 import { URL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { database } from "../backend/dist/database.js";
@@ -82,6 +83,24 @@ try {
         stdio: "inherit",
       });
       if (run.status !== 0) throw Error("Load verification failed");
+      const rows = await testDb.ball.findMany({
+        where: { seq: { gt: match.lastSeq } },
+      });
+      if (
+        !rows.every(
+          (row) =>
+            !row.commentary &&
+            row.snapshot.detail &&
+            ballView(row).commentary.length > 35,
+        )
+      )
+        throw Error("Missing detailed fallback");
+      console.log(
+        "Verified local commentary on",
+        rows.length,
+        "committed deliveries",
+        ballView(rows[0]).commentary,
+      );
       const after = await testDb.pushDevice.findUniqueOrThrow({
         where: { id: device.id },
       });

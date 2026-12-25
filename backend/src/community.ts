@@ -282,7 +282,18 @@ export function community(
         .filter((j) => j.status === "done")
         .reduce((n, j) => n + j._count, 0);
       const total = jobs.reduce((n, j) => n + j._count, 0);
-      res.json({
+      const [coverage] = await db.$queryRaw<
+        { total: number; ai: number }[]
+      >`SELECT count(*)::int total,count(commentary)::int ai FROM "Ball" WHERE "matchId"='demo'`;
+      const { total: balls, ai: enhanced } = coverage!;
+      res.set("Cache-Control", "no-store").json({
+        commentaryCoverage: {
+          balls,
+          ai: enhanced,
+          local: balls - enhanced,
+          aiPercent: balls ? (100 * enhanced) / balls : null,
+          localPercent: balls ? (100 * (balls - enhanced)) / balls : null,
+        },
         jobs,
         completionRate: total ? done / total : null,
         provider: (await ai.metrics?.()) ??

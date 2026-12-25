@@ -453,6 +453,26 @@ it("keeps cycle history, summarizes the chase once and finishes every durable ba
     .expect(200);
   expect(metrics.body.completionRate).toBe(1);
 });
+it("counts persisted AI coverage against the ball ledger", async () => {
+  const response = await request(app)
+    .get(root + "ai-metrics")
+    .auth(token(6), { type: "bearer" })
+    .expect(200);
+  expect(response.body.commentaryCoverage).toEqual({
+    balls: 18,
+    ai: 18,
+    local: 0,
+    aiPercent: 100,
+    localPercent: 0,
+  });
+  expect(response.headers["cache-control"]).toBe("no-store");
+  const first = await db.ball.findFirstOrThrow({ where: { seq: 1n } });
+  expect(ballView(first).detail).toMatchObject({
+    batterRuns: 1,
+    phase: "powerplay",
+  });
+  expect(ballView(first).commentary).toContain("IND-1");
+});
 it("interprets paraphrases, uses the current cycle only, and limits costly public calls", async () => {
   await machine.deliver("admin");
   mock.mockResolvedValueOnce({ intent: "sixes" });
@@ -566,4 +586,29 @@ it("does not exhaust item retries during repeated provider timeouts", async () =
     expect(await processJobs(db, unavailable, () => {})).toBeGreaterThan(0);
   expect(await db.aiJob.count({ where: { attempts: { gt: 0 } } })).toBe(before);
   expect(await db.aiJob.count({ where: { status: "failed" } })).toBe(0);
+});
+it("reserves the latest ball, promotes recent boundaries and counts remaining local lines", async () => {
+  outcome = 0.99;
+  const hit = await machine.deliver("admin");
+  outcome = 0.5;
+  let latest = hit;
+  for (let i = 0; i < 7; i++) latest = await machine.deliver("admin");
+  const picked: number[] = [];
+  await processJobs(
+    other,
+    { ...ai, ready: async (task) => task === "commentary" },
+    (event) => {
+      if (event.type === "commentary") picked.push(event.seq);
+    },
+  );
+  expect(picked).toContain(hit!.seq);
+  expect(picked).toContain(latest!.seq);
+  const { body } = await request(app)
+    .get(root + "ai-metrics")
+    .auth(token(6), { type: "bearer" })
+    .expect(200);
+  const { ai: count, local, balls, aiPercent } = body.commentaryCoverage;
+  expect(count + local).toBe(balls);
+  expect(local).toBeGreaterThan(0);
+  expect(aiPercent).toBeCloseTo((100 * count) / balls);
 });

@@ -1,4 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
+import { describe, localLine, type Detail } from "./commentary.js";
 import { settleOver } from "./predictions.js";
 import type {
   Ball,
@@ -49,18 +50,9 @@ export function matchView(match: Match) {
 }
 
 export function ballView(ball: Ball) {
-  const snapshot = ball.snapshot as ReturnType<typeof score>["snapshot"] | null;
+  const snapshot = ball.snapshot as
+    (ReturnType<typeof score>["snapshot"] & { detail?: Detail }) | null;
   if (!snapshot) throw new Error("Missing delivery snapshot");
-  const team = snapshot.scoreboard;
-  const outcome = ball.wicketKind
-    ? ball.striker + " out " + ball.wicketKind
-    : ball.wides
-      ? ball.wides + " wide" + (ball.wides === 1 ? "" : "s")
-      : ball.noBalls
-        ? "No-ball, " + ball.batRuns + " off the bat"
-        : ball.batRuns === 0
-          ? "Dot ball"
-          : ball.striker + " scores " + ball.batRuns;
   const {
     matchId,
     cycle,
@@ -74,7 +66,7 @@ export function ballView(ball: Ball) {
     noBalls,
     isLegal,
   } = ball;
-  return {
+  const deliveryView = {
     type: "ball" as const,
     simulated: true,
     seq: sequence(ball.seq),
@@ -94,16 +86,10 @@ export function ballView(ball: Ball) {
       : null,
     isLegal,
     ...snapshot,
-    commentary:
-      ball.commentary ??
-      outcome +
-        ". " +
-        team.battingTeam +
-        " " +
-        team.runs +
-        "/" +
-        team.wickets +
-        ".",
+  };
+  return {
+    ...deliveryView,
+    commentary: ball.commentary ?? localLine(deliveryView),
     source: ball.commentary ? ("ai" as const) : ("fallback" as const),
     timestamp: ball.createdAt.toISOString(),
   };
@@ -194,7 +180,17 @@ export class Simulator {
             AND kind='commentary' AND "matchId"=${matchId} OFFSET 127) AS full`;
         const deferred = queue!.full;
         const saved = await tx.ball.create({
-          data: { matchId, seq, ...ball, snapshot, createdAt: now, deferred },
+          data: {
+            matchId,
+            seq,
+            ...ball,
+            snapshot: {
+              ...snapshot,
+              detail: describe(sequence(seq), state, ball, snapshot),
+            },
+            createdAt: now,
+            deferred,
+          },
         });
         // The outbox and delivery commit together. No network calls under the match lock.
         const kinds = deferred ? [] : ["commentary"];

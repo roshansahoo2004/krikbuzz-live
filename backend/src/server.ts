@@ -5,7 +5,7 @@ import { readConfig } from "./config.js";
 import { createServer } from "node:http";
 import { attachHub, historyStore } from "./hub.js";
 import { ballBus } from "./bus.js";
-import { Groq } from "./ai.js";
+import { RouterAI } from "./routing.js";
 import { Quota } from "./quota.js";
 import { worker } from "./jobs.js";
 import { pushWorker } from "./push.js";
@@ -26,9 +26,17 @@ const config = readConfig({
 const db = database(config.DATABASE_URL);
 const redis = redisClient(config.REDIS_URL);
 let hub: ReturnType<typeof attachHub> | undefined;
-const ai = new Groq(config, fetch, { quota: new Quota(redis) });
+
 const schema =
   new URL(config.DATABASE_URL).searchParams.get("schema") ?? "public";
+const ai = new RouterAI(config, fetch, {
+  quota: new Quota(
+    redis,
+    /^(browser|outage)_[a-f0-9]{32}$/.test(schema)
+      ? "test:" + schema + ":"
+      : undefined,
+  ),
+});
 const bus = ballBus(
   config.REDIS_URL,
   (id) => hub?.notify(id),
@@ -79,8 +87,8 @@ async function start() {
     stop = simulator.start();
     console.log(
       ai.enabled
-        ? "Groq worker enabled"
-        : "Groq disabled or missing key. Chat fails closed. Commentary jobs wait.",
+        ? "AI worker enabled"
+        : "AI disabled or missing key. Chat fails closed. Commentary jobs wait.",
     );
     stopWorker = worker(db, ai, bus.announce);
     stopPush = pushWorker(db, config);

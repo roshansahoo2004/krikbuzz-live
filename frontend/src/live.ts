@@ -8,6 +8,7 @@ import {
 } from "../../backend/src/cricket";
 export type Ball = {
   commentary?: string;
+  detail?: { milestones: string[] };
   source?: "ai" | "fallback";
   type: "ball";
   matchId: string;

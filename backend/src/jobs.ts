@@ -7,64 +7,21 @@ import type { PrismaClient, AiJob } from "./generated/prisma/client.js";
 import { ballView, type CommittedBall } from "./simulator.js";
 import { highlights } from "./facts.js";
 
-// Only these verified fragments can reach the feed. Groq composes each line
-// by selecting a delivery clause and a closing clause independently.
-function clauses(b: CommittedBall) {
-  const { batter, bowler, batRuns: r, wicket, extras, scoreboard: s } = b;
-  const score = s.battingTeam + " " + s.runs + "/" + s.wickets;
-  const play = wicket
-    ? [
-        batter + " is out " + wicket.kind + ".",
-        "WICKET! " +
-          bowler +
-          " dismisses " +
-          batter +
-          " (" +
-          wicket.kind +
-          ").",
-      ]
-    : extras.wides
-      ? [
-          "Wide from " + bowler + ", " + extras.wides + " added.",
-          "Wide! " + extras.wides + " added to extras.",
-        ]
-      : extras.noBalls
-        ? [
-            "No-ball from " + bowler + ", " + r + " off the bat.",
-            "No-ball! " + b.totalRuns + " in total.",
-          ]
-        : !r
-          ? ["Dot ball from " + bowler + ".", batter + " adds no runs."]
-          : [
-              batter + " adds " + r + ".",
-              r === 6
-                ? "SIX from " + batter + "!"
-                : r === 4
-                  ? "FOUR from " + batter + "!"
-                  : r + " off the bat for " + batter + ".",
-            ];
-  const close = [score + ".", score + " after " + s.overs + " overs."];
-  if (!b.isLegal)
-    close.push("The legal ball count stays at " + s.legalBalls + ".");
-  // Z explains an extra on illegal balls, otherwise it can describe a chase.
-  else if (s.runsRequired !== null && !b.inningsComplete)
-    close.push(s.runsRequired + " needed from " + s.ballsRemaining + ".");
-  return { play, close };
-}
+import { brief } from "./commentary.js";
 export async function commentary(ai: Provider, balls: CommittedBall[]) {
   // One constrained letter pair per sequence instead of echoing full
   // sentences. Only verified strings from this delivery can be rendered.
   const shape: Record<string, z.ZodType<string>> = {};
-  const options: Record<string, ReturnType<typeof clauses>> = {};
+  const options: Record<string, ReturnType<typeof brief>> = {};
   for (const b of balls) {
-    const c = (options[b.seq] = clauses(b));
+    const c = (options[b.seq] = brief(b));
     shape[b.seq] = z.enum(
       c.play.flatMap((_, p) => c.close.map((_, q) => "AB"[p]! + "XYZ"[q]!)),
     );
   }
   const result = await ai.run(
     "commentary",
-    'Return JSON mapping each sequence to one code. First letter selects play (A,B), second selects close (X,Y,Z) in array order. Example: {"1":"BX"}. Vary wording, highlight wickets and chase.',
+    "You are a professional live cricket commentator. Compose original simulated commentary from verified fragments only. Map each sequence to its own two-letter code. First letter selects play A or B, second selects close X, Y or Z in array order. Vary rhythm, prefer decisive details and chase context. Bat is runs/balls. Return JSON only.",
     options,
     z.strictObject(shape),
   );
@@ -110,7 +67,10 @@ async function promote(db: PrismaClient) {
  WITH fresh AS (
    SELECT seq FROM "Ball" WHERE "matchId"='demo' AND deferred
     AND seq>(SELECT "lastSeq"-16 FROM "Match" WHERE id='demo')
-    ORDER BY seq DESC LIMIT 5 FOR UPDATE SKIP LOCKED
+    ORDER BY (seq=(SELECT "lastSeq" FROM "Match" WHERE id='demo')) DESC,
+      ("wicketKind" IS NOT NULL OR "batRuns">=4 OR snapshot->>'inningsComplete'='true'
+        OR jsonb_array_length(snapshot->'detail'->'milestones')>0) IS TRUE DESC,
+      seq DESC LIMIT 5 FOR UPDATE SKIP LOCKED
  ), aged AS (
    SELECT seq FROM "Ball" WHERE "matchId"='demo' AND deferred
     AND NOT EXISTS(SELECT 1 FROM "AiJob" WHERE status='pending' AND kind='commentary' AND "matchId"='demo' OFFSET 127)
@@ -136,7 +96,14 @@ async function claim(db: PrismaClient, kind: string, waitMs: number) {
  WHERE status='pending' AND kind=${kind} AND "matchId"='demo' AND "dueAt"<=now()
  AND (SELECT count(*)=6 OR min("dueAt")<=now()-${waitMs}*interval '1 millisecond' FROM oldest)
  AND (seq IN (SELECT seq FROM oldest) OR seq>(SELECT "lastSeq"-16 FROM "Match" WHERE id='demo'))
- ORDER BY (kind='commentary' AND seq=(SELECT seq FROM oldest ORDER BY "dueAt",seq LIMIT 1)) DESC,seq DESC
+ ORDER BY (kind='commentary' AND seq=(SELECT seq FROM oldest ORDER BY "dueAt",seq LIMIT 1)) DESC,
+ (seq=(SELECT "lastSeq" FROM "Match" WHERE id='demo')) DESC,
+ (seq>(SELECT "lastSeq"-16 FROM "Match" WHERE id='demo')) DESC,
+ (kind='commentary' AND EXISTS (
+   SELECT 1 FROM "Ball" b WHERE b."matchId"='demo' AND b.seq="AiJob".seq
+     AND (b."wicketKind" IS NOT NULL OR b."batRuns">=4 OR b.snapshot->>'inningsComplete'='true'
+       OR jsonb_array_length(b.snapshot->'detail'->'milestones')>0)
+ )) DESC,seq DESC
  LIMIT ${kind === "summary" ? 1 : 6} FOR UPDATE SKIP LOCKED)
  UPDATE "AiJob" j SET lease=${lease}::uuid,"dueAt"=now()+interval '60 seconds'
  FROM batch b WHERE (j."matchId",j.seq,j.kind)=(b."matchId",b.seq,b.kind)
@@ -154,11 +121,14 @@ async function finish(
     const outage =
       error instanceof Unavailable &&
       ["timeout", "network", "provider transient"].includes(error.reason);
-    const delay = outage
-      ? 30000
-      : error instanceof Unavailable
-        ? error.delay
-        : 0;
+    const delay =
+      error instanceof Unavailable && error.permanent
+        ? Math.max(60000, error.delay)
+        : outage
+          ? 30000
+          : error instanceof Unavailable
+            ? error.delay
+            : 0;
     // Configuration failures open the provider circuit, without consuming
     // every queued job. Only repeated invalid generation exhausts item retries.
     const attempts =

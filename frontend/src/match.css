@@ -352,7 +352,7 @@ tbody tr:first-child {
 .feed {
   overflow: auto;
   max-height: 550px;
-  overflow-anchor: none;
+  overflow-anchor: auto;
 }
 .feed:focus-visible {
   outline-offset: -3px;
@@ -370,9 +370,28 @@ tbody tr:first-child {
   padding-top: 5px;
   color: var(--muted);
 }
-.delivery p {
+.key-boundary .delivery {
+  box-shadow: inset 3px 0 var(--blue);
+  background: color-mix(in srgb, var(--tint) 52%, transparent);
+}
+.key-wicket .delivery {
+  box-shadow: inset 3px 0 var(--red);
+  background: color-mix(in srgb, var(--red) 5%, transparent);
+}
+.key-wicket .delivery strong:not(.milestone) {
+  color: var(--red);
+}
+.milestone {
+  color: var(--green);
+}
+.end-over span {
   color: var(--muted);
-  margin: 3px 0;
+  font-weight: 500;
+}
+.delivery p {
+  color: var(--ink);
+  line-height: 1.58;
+  margin: 6px 0;
 }
 .delivery small {
   font-size: 12px;

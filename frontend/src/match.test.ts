@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { squads } from "../../backend/src/roster";
+import { Timeline, overReport } from "./Score";
 import { Scorecard, type TeamId } from "./Scorecard";
 import { score, startInnings, type Outcome } from "../../backend/src/cricket";
 import type { Ball } from "./live";
@@ -36,6 +37,29 @@ const balls = simulate([
   ...Array(4).fill(dot),
   { kind: "legal", runs: 6 },
 ]);
+it("renders a full over report including extras, figures and rates without extrapolating missing pages", () => {
+  const end = balls[7]!;
+  const summary = overReport(balls, end)!;
+  expect(summary).toContain("India 8/1");
+  expect(summary).toContain("1 wicket");
+  expect(summary).toContain("Marcus Stoinis 1/8");
+  expect(summary).toContain("CRR 8.00");
+  expect(overReport(balls.slice(1), end)).toBeUndefined();
+});
+it("labels real sources separately and expands milestone and player tokens", () => {
+  const rows = balls.map((b, i) => ({
+    ...b,
+    commentary: "IND-1 reaches 50.",
+    detail: { milestones: ["50"] },
+    source: i ? ("fallback" as const) : ("ai" as const),
+  }));
+  const html = renderToStaticMarkup(createElement(Timeline, { rows }));
+  expect(html).toContain("AI commentary");
+  expect(html).toContain("Simulated commentary");
+  expect(html).toContain("Milestone");
+  expect(html).toContain("Rohit Sharma reaches 50.");
+  expect(html).not.toContain("IND-1");
+});
 describe("fixed 2024-inspired roster", () => {
   it("maps all players to distinct names", () => {
     const names = ["IND", "AUS"].flatMap((t) =>

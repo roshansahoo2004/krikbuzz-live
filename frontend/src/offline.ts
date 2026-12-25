@@ -69,6 +69,7 @@ export function saveScore(game: Game, rows: Ball[], at: number) {
       b.extras.noBalls,
       b.commentary ?? null,
       b.source ?? null,
+      b.detail?.milestones ?? [],
     ]),
   };
   try {
@@ -104,8 +105,18 @@ export function loadScore(): Game | undefined {
     let state = startInnings(cycle);
     const feed: Ball[] = [];
     for (const entry of deliveries) {
-      const [n, batter, bowler, kind, runs, wides, noBalls, line, source] =
-        entry;
+      const [
+        n,
+        batter,
+        bowler,
+        kind,
+        runs,
+        wides,
+        noBalls,
+        line,
+        source,
+        milestones = [],
+      ] = entry;
       if (
         n !== seq - deliveries.length + feed.length + 1 ||
         batter !== state.striker ||
@@ -116,6 +127,9 @@ export function loadScore(): Game | undefined {
         (kind !== null &&
           (!["LBW", "BOWLED"].includes(kind) || runs || wides || noBalls)) ||
         (line !== null && (typeof line !== "string" || line.length > 500)) ||
+        !Array.isArray(milestones) ||
+        milestones.length > 3 ||
+        milestones.some((m) => typeof m !== "string" || m.length > 120) ||
         ![null, "ai", "fallback"].includes(source)
       )
         return;
@@ -144,6 +158,7 @@ export function loadScore(): Game | undefined {
         wicket: kind ? { kind } : null,
         batRuns: runs,
         completedRuns: snapshot.completedRuns as Ball["completedRuns"],
+        ...(milestones.length ? { detail: { milestones } } : {}),
         commentary: line ?? undefined,
         source: source ?? undefined,
       });

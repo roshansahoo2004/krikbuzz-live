@@ -66,7 +66,7 @@ export function startInnings(
     bowling: attack.map((p) => bowlingFigures(p.id)),
   };
 }
-export type State = ReturnType<typeof startInnings>;
+export type State = ReturnType<typeof startInnings> & { wicketScore?: number };
 
 // An in-progress legacy innings may have Wade in the first rotation slot.
 // Relieve him on the next delivery without transferring any of his figures.
@@ -203,6 +203,7 @@ export function score(before: State, outcome: Outcome) {
     batter.out = true;
     bowler.wickets++;
     s.wickets++;
+    s.wicketScore = s.runs;
     if (s.wickets < 10) s.striker = s.batting[s.wickets + 1]!.player;
   }
   if (completed % 2) [s.striker, s.nonStriker] = [s.nonStriker, s.striker];

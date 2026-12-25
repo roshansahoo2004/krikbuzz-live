@@ -6,10 +6,17 @@ import console from "node:console";
 const schema = new URL(process.env.DATABASE_URL).searchParams.get("schema");
 if (!/^(browser|outage)_[a-f0-9]{32}$/.test(schema))
   throw Error("Private test schema required");
-const original = globalThis.fetch;
-// Isolate the mock's model budgets from the developer's real Groq account.
+const localFetch = globalThis.fetch;
+const outage = schema.startsWith("outage");
+process.env.AI_PROVIDER_ORDER = outage ? "groq,gemini,openrouter" : "groq";
 for (const task of ["COMMENTARY", "MODERATION", "ASK", "SUMMARY"])
-  process.env["GROQ_" + task + "_MODEL"] = "test-" + schema + "-" + task;
+  process.env["AI_" + task + "_ORDER"] = process.env.AI_PROVIDER_ORDER;
+process.env.GEMINI_API_KEY = outage ? "test" : "";
+process.env.OPENROUTER_API_KEY = outage ? "test" : "";
+process.env.GROQ_API_KEY = "test";
+process.env.OPENROUTER_MODEL = "openrouter/free";
+// Redis reservations are scoped to this disposable test schema.
+process.env.GROQ_MODERATION_MODEL = "openai/gpt-oss-20b";
 globalThis.fetch = async (url, opts) => {
   if (
     schema.startsWith("outage") &&
@@ -19,14 +26,30 @@ globalThis.fetch = async (url, opts) => {
     await wait(15000, undefined, { signal: opts.signal });
     throw Error("Controlled push outage");
   }
+  if (/^http:\/\/127\.0\.0\.1:410[01]\//.test(String(url)))
+    return localFetch(url, opts);
+  if (
+    outage &&
+    String(url).startsWith("https://generativelanguage.googleapis.com/")
+  ) {
+    console.log("Controlled Gemini 429");
+    return new globalThis.Response(null, {
+      status: 429,
+      headers: { "retry-after": "20" },
+    });
+  }
+  if (outage && String(url).startsWith("https://openrouter.ai/")) {
+    console.log("Controlled OpenRouter stall");
+    await wait(15000, undefined, { signal: opts.signal });
+    throw Error();
+  }
   if (url !== "https://api.groq.com/openai/v1/chat/completions")
-    return original(url, opts);
+    throw Error("Unexpected test URL");
   const body = JSON.parse(opts.body);
   const { name, schema: json } = body.response_format.json_schema;
   if (schema.startsWith("outage")) {
-    console.log("Controlled stalled provider", name);
-    await wait(15000, undefined, { signal: opts.signal });
-    throw Error();
+    console.log("Controlled Groq outage", name);
+    return new globalThis.Response(null, { status: 503 });
   }
   await wait(300);
   const p = json.properties;
