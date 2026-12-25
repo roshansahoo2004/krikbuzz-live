@@ -9,6 +9,9 @@ const model = z
   .trim()
   .regex(/^[\w./-]+$/);
 const schema = z.object({
+  VAPID_PUBLIC_KEY: z.string().trim().optional(),
+  VAPID_PRIVATE_KEY: z.string().trim().optional(),
+  VAPID_SUBJECT: z.string().trim().optional(),
   AI_ENABLED: z
     .enum(["true", "false"])
     .default("true")

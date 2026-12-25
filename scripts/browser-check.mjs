@@ -34,13 +34,16 @@ async function discard() {
   await db.$disconnect();
 }
 import { chromium } from "playwright-core";
-import { createServer } from "vite";
+import { createServer, preview as production } from "vite";
+import { generateVAPIDKeys } from "web-push";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { checkPreview } from "./preview-check.mjs";
 import { communityCheck } from "./community-check.mjs";
 const community = process.env.COMMUNITY_FLOW === "1";
+const pwa = process.env.PWA_FLOW === "1";
+const keys = generateVAPIDKeys();
 const schema = "browser_" + randomUUID().replaceAll("-", "");
 const url = new URL(process.env.DATABASE_URL);
 url.searchParams.set("schema", schema);
@@ -59,13 +62,18 @@ try {
   );
   await boot(apiPort, {
     DATABASE_URL: url.href,
-    SIMULATOR_INTERVAL_MS: community
-      ? "300"
-      : fans
-        ? "2000"
-        : process.env.UI_FLOW
-          ? "170"
-          : "85",
+    VAPID_PUBLIC_KEY: pwa ? keys.publicKey : "",
+    VAPID_PRIVATE_KEY: pwa ? keys.privateKey : "",
+    VAPID_SUBJECT: pwa ? "mailto:testing@example.org" : "",
+    SIMULATOR_INTERVAL_MS: pwa
+      ? "500"
+      : community
+        ? "300"
+        : fans
+          ? "2000"
+          : process.env.UI_FLOW
+            ? "170"
+            : "85",
     AI_ENABLED: community ? "true" : "false",
     GROQ_API_KEY: community ? randomUUID() : "",
     ...(community
@@ -76,26 +84,47 @@ try {
       : {}),
     CORS_ORIGINS: origin,
   });
-  vite = await createServer({
-    root: "frontend",
-    server: {
-      host: "127.0.0.1",
-      port: pagePort,
-      proxy: {
-        "/api": "http://127.0.0.1:" + apiPort,
-        "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
-      },
-    },
-  });
-  await vite.listen();
-  browser = await chromium.launch({
+  vite = pwa
+    ? await production({
+        root: "frontend",
+        preview: {
+          host: "127.0.0.1",
+          port: pagePort,
+          strictPort: true,
+          proxy: {
+            "/api": "http://127.0.0.1:" + apiPort,
+            "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
+          },
+        },
+      })
+    : await createServer({
+        root: "frontend",
+        server: {
+          host: "127.0.0.1",
+          port: pagePort,
+          proxy: {
+            "/api": "http://127.0.0.1:" + apiPort,
+            "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
+          },
+        },
+      });
+  if (!pwa) await vite.listen();
+  const options = {
     channel: "chrome",
     headless: true,
     chromiumSandbox: true,
-  });
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-  });
+  };
+  browser = pwa
+    ? await chromium.launchPersistentContext("", {
+        ...options,
+        viewport: { width: 390, height: 844 },
+      })
+    : await chromium.launch(options);
+  const context = pwa
+    ? browser
+    : await browser.newContext({
+        viewport: { width: 390, height: 844 },
+      });
   const page = await context.newPage();
 
   page.on("websocket", (ws) =>
@@ -121,7 +150,10 @@ try {
   const first = await report();
   console.log(first);
   assert(!first.overflow);
-  if (process.env.UI_FLOW === "1") {
+  if (pwa) {
+    const { checkPwa } = await import("./pwa-check.mjs");
+    await checkPwa(page, origin);
+  } else if (process.env.UI_FLOW === "1") {
     const { checkUI } = await import("./ui-check.mjs");
     await checkUI(page, origin);
   } else if (community) {

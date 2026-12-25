@@ -1,5 +1,7 @@
 # Four-day implementation plan
 
+**Phase 7 implemented locally.** The production build includes one service worker, install controls and offline public scorecards. Authenticated Web Push follows committed wickets using per-device cursors. Browser speech input and opt-in playback reuse the grounded question path. Recheck the isolated production Chrome flow, Redis failover and stalled-provider harness before release. Confirm OS presentation and physical microphone behavior on target devices. Groq quotas and deployment capacity remain separate constraints.
+
 Phases 1–6 are implemented locally. Phase 6 adds responsive navigation, themes, fixed Indian and Australian selections inspired by the 2024 T20 World Cup squads, team scorecards with pre-innings lineups and opponent-innings bowling figures, cycle analytics, an anchored timeline, accessible forms and fan views. It preserves the existing provider budget and fail-closed moderation. The earlier opt-in Groq checks remain separate from Phase 6 controlled tests. Continuous AI coverage exceeds the free allowance. Deployment and production infrastructure verification remain outside this phase.
 
 1. **Day 1, foundation** — Workspaces, Compose and hosted setup, migrations, environment validation, health, signup, login, JWT and role middleware, secure admin seed, API integration tests.

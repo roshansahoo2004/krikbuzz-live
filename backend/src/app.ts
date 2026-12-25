@@ -13,6 +13,7 @@ import { Simulator } from "./simulator.js";
 import { Groq, type Provider } from "./ai.js";
 import { Quota } from "./quota.js";
 import { community } from "./community.js";
+import { pushRoutes, type Send } from "./push.js";
 import type { Announce } from "./bus.js";
 
 export function redisClient(url: string) {
@@ -41,6 +42,7 @@ export function createApp(
   simulator = new Simulator(db, config.SIMULATOR_INTERVAL_MS),
   ai: Provider = new Groq(config, fetch, { quota: new Quota(redis) }),
   announce: Announce = () => {},
+  sendPush?: Send,
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -76,6 +78,7 @@ export function createApp(
     authRouter(db, config.JWT_SECRET),
   );
   app.use("/api/matches", matches(db, config.JWT_SECRET, simulator));
+  app.use("/api/push", pushRoutes(db, config, redis, prefix, sendPush));
   app.use(
     "/api/matches",
     community(db, config.JWT_SECRET, redis, ai, announce, prefix),

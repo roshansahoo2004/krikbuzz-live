@@ -36,6 +36,25 @@ model User {
   updatedAt    DateTime      @updatedAt
   predictions  Prediction[]
   messages     ChatMessage[]
+  pushDevices  PushDevice[]
+}
+
+model PushDevice {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String   @unique @db.VarChar(2048)
+  p256dh     String
+  auth       String
+  team       String
+  lastSeq    BigInt
+  pending    BigInt?
+  attempts   Int      @default(0)
+  dueAt      DateTime @default(now()) @db.Timestamptz(3)
+  lease      String?  @db.Uuid
+
+  @@index([userId])
+  @@index([dueAt])
 }
 
 model Match {

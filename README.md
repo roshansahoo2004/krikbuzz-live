@@ -2,6 +2,50 @@
 
 AccioJob Full Stack Developer Round 2. React follows the persistent India vs Australia T20 simulator over native WebSockets. Express provides authentication, predictions, rankings, chat and grounded questions. PostgreSQL owns the delivery log, scoring, approved messages and AI jobs. Redis carries notifications and distributed limits. **Simulated cricket match featuring real player names. Scores, events and performances are computer-generated. Not an official live broadcast.**
 
+## Phase 7 · Install, save scores and follow wickets
+
+From the repository root, with the existing backend/.env and local PostgreSQL and Redis, run the following in PowerShell. Leave the key-generation step out if alerts are unnecessary or keys already exist. Replace the sample contact with an address you control.
+
+```powershell
+docker compose --env-file backend/.env up -d --wait
+npm.cmd ci
+npm.cmd run db:generate
+npm.cmd run db:deploy
+node scripts/vapid.mjs mailto:you@example.com
+npm.cmd run build
+$env:AI_ENABLED="false"
+$env:CORS_ORIGINS="http://localhost:4173,http://localhost:5173"
+npm.cmd start -w backend
+```
+
+Start the production preview in a second PowerShell window at the repository root.
+
+```powershell
+npm.cmd exec -w frontend -- vite preview --host localhost --port 4173 --strictPort
+```
+
+Open http://localhost:4173. Vite preview proxies /api and /ws to port 4000. Use `npm.cmd run dev` on the usual development ports for editing. The service worker only registers in a production build. Keep preview and development on separate origins. Vite preview is for local testing. Deploy the built frontend at the origin root over HTTPS, route /api and /ws to the server with upgrade support, allow the frontend origin and serve /sw.js with JavaScript content type and revalidation. Use WSS for secure pages.
+
+The generator creates **backend/.env.vapid** once with exclusive file creation and never prints keys. Keep this ignored file private. Supply **VAPID_PUBLIC_KEY**, **VAPID_PRIVATE_KEY** and **VAPID_SUBJECT** (a mailto contact or HTTPS URL) via secure backend configuration on every replica. Nonempty environment values take priority over that local file. Use a single stable key pair. Changing it can require unsubscribing and enabling alerts again. Never put a private key in VITE_ variables. Without keys all features except push delivery and registration remain available. Turning AI off prevents Groq usage, leaves deterministic statistics available and closes chat submission when moderation cannot run.
+
+1. Open the header bell for **Install app**. Use the browser prompt when offered. On iOS/iPadOS use Safari → Share → Add to Home Screen. [WebKit documents Home Screen push support from 16.4](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/). Support depends on browser, OS, permissions and user settings.
+2. Sign in, open the bell, choose the batting team whose dismissals to follow and explicitly enable notifications. Use **Send test notification**. Check OS settings if notifications are hidden. Disable alerts before moving off a shared device. The server supports approved Google FCM, Mozilla and Apple Web Push endpoint formats.
+3. Wait for a live score, open Scorecard, disconnect and reload. Inspect both team tabs, the saved timestamp and Match Statistics. Reconnect and watch the sequence catch up. Offline access requires an initial complete sync and a valid session or unexpired guest preview. The browser may evict saved data.
+4. Open Fan Zone → Ask the Match. Tap the microphone, review the English (India) transcript, edit and press Ask. Use Read aloud or Stop speaking for a verified response. The app stores no audio. [Browser recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) can send speech to a provider and need an internet connection. Typed questions remain available online without speech support.
+
+### Phase 7 checks
+
+Run these after the production build. The PWA check uses a fresh Chrome profile, test permissions and ephemeral VAPID keys. It attempts **real browser push** with a disposable account, and uses controlled speech APIs. The outage test redirects push and Groq calls to stalled test transports. Both use isolated schemas. Run the browser modes separately with other flow variables unset.
+
+```powershell
+$env:PWA_FLOW="1"
+node --env-file=backend/.env scripts/browser-check.mjs
+Remove-Item Env:PWA_FLOW
+node --env-file=backend/.env scripts/outage-load.mjs
+```
+
+The existing free Groq quota still cannot sustain continuous commentary. See [Phase 7 architecture](docs/ARCHITECTURE.md#phase-7) and the [push routes](docs/API_CONTRACT.md#phase-7-web-push).
+
 ## Phase 6 match centre
 
 The six navigation links open real views without replacing the match subscription. The live page includes a score, recent attempts, partnerships, commentary, predictions and an over chart. Use **Full scorecard** to select either team at any time. While India bats, Australia’s tab shows its Playing XI, roles and live bowling figures. The XI changes to the batting card when the chase begins. Your team selection survives live updates and reconnects. Use **Match Statistics** to compare both teams and **Fan Zone** for chat, questions and recaps. The profile menu contains Log out. Choose System, Light or Dark from the theme menu.

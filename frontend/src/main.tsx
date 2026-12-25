@@ -20,6 +20,7 @@ import { Score, Crease, Timeline } from "./Score";
 import { Scorecard, type TeamId } from "./Scorecard";
 import { team } from "./match";
 import { Flag, Icon } from "./Graphics";
+import { DevicePanel, Updates } from "./Device";
 import "./style.css";
 
 const pages = {
@@ -36,11 +37,13 @@ function route(): Page {
   return Object.hasOwn(pages, path) ? (path as Page) : "live";
 }
 function Header({
+  online,
   page,
   account,
   open,
 }: {
   page: Page;
+  online: boolean;
   account: Session | null;
   open: (m: Mode) => void;
 }) {
@@ -104,6 +107,26 @@ function Header({
           ))}
         </nav>
         <div className="account">
+          <button
+            className="icon"
+            data-trigger="device"
+            aria-label="Wicket notifications and app installation"
+            title="Wicket notifications and app installation"
+            aria-expanded={menu === "device"}
+            onClick={() => toggle("device")}
+          >
+            <Icon name="bell" />
+          </button>
+          {menu === "device" && (
+            <DevicePanel
+              account={account}
+              online={online}
+              prompt={() => {
+                show("");
+                open("login");
+              }}
+            />
+          )}
           <button
             data-trigger="theme"
             className="icon"
@@ -183,6 +206,7 @@ function Header({
           ) : (
             <>
               <button
+                disabled={!online}
                 onClick={() => {
                   show("");
                   open("login");
@@ -192,6 +216,7 @@ function Header({
               </button>
               <button
                 className="signup"
+                disabled={!online}
                 onClick={() => {
                   show("");
                   open("signup");
@@ -224,7 +249,7 @@ function Centre({
   prompt: () => void;
 }) {
   const s = game.state,
-    book = useArchive(game, view.connected),
+    book = useArchive(game, view.connected, view.status === "Live"),
     home = page === "live",
     result = s.previousResult;
   const p = book.periods?.[s.innings - 1];
@@ -398,9 +423,16 @@ function App() {
       >
         Skip to match
       </a>
-      <Header page={page} account={account} open={setAuth} />
+      <Header
+        page={page}
+        account={account}
+        open={setAuth}
+        online={view.status === "Live"}
+      />
+      <Updates />
       {!account && (auth || gate) && (
         <AuthDialog
+          offline={view.status !== "Live"}
           gate={gate}
           initial={auth ?? (gate === "expired" ? "signup" : "login")}
           close={() => setAuth(null)}
@@ -410,12 +442,18 @@ function App() {
         {["Error", "Offline", "Reconnecting"].includes(view.status) && (
           <div role="status" className="notice">
             {view.status === "Offline"
-              ? "You’re offline."
+              ? view.game
+                ? "Offline — showing last saved scorecard. "
+                : "Offline — no saved scorecard available. "
               : view.status === "Error"
                 ? "Match unavailable."
                 : "Reconnecting…"}{" "}
-            {view.game && "Showing the last received score."} Updates resume
-            automatically.{" "}
+            {view.game?.savedAt && (
+              <span>
+                Last synced {new Date(view.game.savedAt).toLocaleString()}.{" "}
+              </span>
+            )}
+            Reconnect to use account, prediction, chat and AI actions.{" "}
             <button className="link" onClick={() => retry((n) => n + 1)}>
               Retry
             </button>
@@ -432,6 +470,11 @@ function App() {
               account={account}
               prompt={() => setAuth("login")}
             />
+          ) : view.status === "Offline" ? (
+            <section className="panel card">
+              <h1>Match unavailable offline</h1>
+              <p>Open a match online once to save its scorecard.</p>
+            </section>
           ) : (
             <section className="loading" role="status">
               <h1>Loading simulated match…</h1>

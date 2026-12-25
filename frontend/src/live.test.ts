@@ -231,3 +231,31 @@ it("suspends while offline and removes listeners and retry timers", async () => 
   await vi.advanceTimersByTimeAsync(1000);
   expect(Socket.active).toHaveLength(2);
 });
+
+it("keeps writes gated until reconnect reaches the server watermark, ignoring duplicate replay", async () => {
+  const f = setup();
+  const stop = f.start();
+  await vi.advanceTimersByTimeAsync(0);
+  f.latest().onopen();
+  f.events.dispatchEvent(new Event("offline"));
+  const earlier = f.view().game!.savedAt!;
+  const state = startInnings();
+  const event = ball(state, 41);
+  const next = score(state, { kind: "legal", runs: 1 }).next;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ matches: [fixture(next, 41)], balls: [] }),
+    ),
+  );
+  f.events.dispatchEvent(new Event("online"));
+  f.latest().onopen();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(f.view().status).toBe("Reconnecting");
+  f.latest().send(event);
+  f.latest().send(event);
+  expect(f.view().status).toBe("Live");
+  expect(f.view().game!.savedAt).toBeGreaterThan(earlier);
+  expect(f.view().game!.feed).toHaveLength(1);
+  stop();
+});

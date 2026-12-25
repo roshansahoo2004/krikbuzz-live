@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Krikbuzz Live",
+  "short_name": "Krikbuzz",
+  "description": "Simulated T20 live cricket scores and offline scorecards.",
+  "start_url": "/#live",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0d1930",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -512,7 +512,7 @@ input::placeholder {
     width: 95%;
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1080px) {
   .mast {
     height: 64px;
     gap: 8px;
@@ -671,6 +671,91 @@ input::placeholder {
   }
   h2 {
     font-size: 16px;
+  }
+}
+.popup.device {
+  width: min(330px, 92vw);
+  padding: 18px;
+  display: grid;
+  gap: 8px;
+  max-height: calc(100dvh - 84px);
+  overflow: auto;
+  font-size: 14px;
+}
+.device p,
+.speech-note {
+  color: var(--muted);
+  font-weight: 400;
+}
+.device select,
+.account .device button {
+  border: 1px solid var(--control);
+  border-radius: 9px;
+  padding: 10px;
+  text-transform: none;
+  width: 100%;
+}
+.device select {
+  background: var(--panel);
+  margin-top: 5px;
+}
+.account .device button:hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+.device .install {
+  margin-top: 6px;
+  color: var(--accent);
+}
+.update {
+  display: block;
+  margin: 12px auto;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--panel);
+}
+.speech-note {
+  display: block;
+  margin-top: 6px;
+}
+.mic,
+.speak {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--tint);
+  color: var(--accent);
+  border-radius: 10px;
+  min-height: 42px;
+}
+.mic {
+  flex: 0 0 42px;
+  border: 1px solid var(--control);
+}
+.mic[aria-pressed="true"] {
+  background: var(--red);
+  color: var(--panel);
+}
+.speak {
+  padding: 0 9px;
+  margin: 6px 8px 4px 0;
+}
+@media (max-width: 410px) {
+  .account {
+    gap: 2px;
+  }
+  .mast .brand em {
+    display: none;
+  }
+  .account > button {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 355px) {
+  .mast .brand img {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

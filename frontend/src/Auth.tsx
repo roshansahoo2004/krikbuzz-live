@@ -74,11 +74,13 @@ const fields = {
 };
 
 export function AuthDialog({
+  offline,
   initial,
   gate,
   close,
 }: {
   initial: Mode;
+  offline?: boolean;
   gate: Gate;
   close: () => void;
 }) {
@@ -134,7 +136,7 @@ export function AuthDialog({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || offline) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const name = signup ? String(data.get("name")) : undefined;
@@ -340,7 +342,8 @@ export function AuthDialog({
                 </button>
               </p>
             )}
-            <button className="action" disabled={busy}>
+            {offline && <p role="status">Reconnect to log in or sign up.</p>}
+            <button className="action" disabled={busy || offline}>
               {busy ? "Please wait…" : signup ? "Create account" : "Log in"}
             </button>
           </form>

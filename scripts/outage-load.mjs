@@ -1,5 +1,7 @@
 import process from "node:process";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
+import { generateVAPIDKeys } from "web-push";
+import { Simulator } from "../backend/dist/simulator.js";
 import { URL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { database } from "../backend/dist/database.js";
@@ -7,6 +9,7 @@ const db = database(process.env.DATABASE_URL);
 const schema = "outage_" + randomUUID().replaceAll("-", "");
 const url = new URL(process.env.DATABASE_URL);
 url.searchParams.set("schema", schema);
+const vapid = generateVAPIDKeys();
 const env = {
   ...process.env,
   DATABASE_URL: url.href,
@@ -15,6 +18,9 @@ const env = {
   AI_TIMEOUT_MS: "8000",
   SIMULATOR_INTERVAL_MS: "2000",
   LOCAL: "1",
+  VAPID_PUBLIC_KEY: vapid.publicKey,
+  VAPID_PRIVATE_KEY: vapid.privateKey,
+  VAPID_SUBJECT: "mailto:testing@example.org",
   CLIENTS: "50",
   HTTP_URL: "http://127.0.0.1:4100",
   WS_URL: "ws://127.0.0.1:4100/ws",
@@ -29,17 +35,61 @@ try {
   env.NODE_OPTIONS =
     "--import=" + new URL("./test-groq.mjs", import.meta.url).href;
   env.CHECK_INTERVALS = "1";
-  for (const two of [false, true]) {
-    if (two) {
-      env.WS_URL += ",ws://127.0.0.1:4101/ws";
-      env.RECONNECT = "10";
-      env.FAILOVER = "1";
-    }
-    const run = spawnSync(process.execPath, ["scripts/ws-load-test.mjs"], {
-      env,
-      stdio: "inherit",
+  const testDb = database(url.href);
+  try {
+    const writer = new Simulator(testDb, 2000, undefined, () => 0.09);
+    await writer.initialize();
+    const user = await testDb.user.create({
+      data: {
+        email: randomUUID() + "@example.org",
+        name: "Load",
+        passwordHash: randomUUID(),
+      },
     });
-    if (run.status !== 0) throw Error("Load verification failed");
+    const device = await testDb.pushDevice.create({
+      data: {
+        userId: user.id,
+        endpoint: "https://fcm.googleapis.com/fcm/send/" + randomUUID(),
+        auth: randomBytes(16).toString("base64url"),
+        p256dh: generateVAPIDKeys().publicKey,
+        team: "ALL",
+        lastSeq: 0n,
+      },
+    });
+    for (const two of [false, true]) {
+      const match = await testDb.match.findUniqueOrThrow({
+        where: { id: "demo" },
+      });
+      await testDb.pushDevice.update({
+        where: { id: device.id },
+        data: {
+          lastSeq: match.lastSeq,
+          attempts: 0,
+          pending: null,
+          lease: null,
+          dueAt: new Date(0),
+        },
+      });
+      if (!(await writer.deliver("admin")).wicket)
+        await writer.deliver("admin");
+      if (two) {
+        env.WS_URL += ",ws://127.0.0.1:4101/ws";
+        env.RECONNECT = "10";
+        env.FAILOVER = "1";
+      }
+      const run = spawnSync(process.execPath, ["scripts/ws-load-test.mjs"], {
+        env,
+        stdio: "inherit",
+      });
+      if (run.status !== 0) throw Error("Load verification failed");
+      const after = await testDb.pushDevice.findUniqueOrThrow({
+        where: { id: device.id },
+      });
+      if (after.attempts === 0 && after.lastSeq === match.lastSeq)
+        throw Error("Push worker did not claim a wicket");
+    }
+  } finally {
+    await testDb.$disconnect();
   }
 } finally {
   await db.$executeRawUnsafe('DROP SCHEMA "' + schema + '" CASCADE');

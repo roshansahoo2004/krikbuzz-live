@@ -11,6 +11,14 @@ const original = globalThis.fetch;
 for (const task of ["COMMENTARY", "MODERATION", "ASK", "SUMMARY"])
   process.env["GROQ_" + task + "_MODEL"] = "test-" + schema + "-" + task;
 globalThis.fetch = async (url, opts) => {
+  if (
+    schema.startsWith("outage") &&
+    String(url).startsWith("https://fcm.googleapis.com/")
+  ) {
+    console.log("Controlled stalled push provider");
+    await wait(15000, undefined, { signal: opts.signal });
+    throw Error("Controlled push outage");
+  }
   if (url !== "https://api.groq.com/openai/v1/chat/completions")
     return original(url, opts);
   const body = JSON.parse(opts.body);

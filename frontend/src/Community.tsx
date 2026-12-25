@@ -1,4 +1,5 @@
 import { Icon } from "./Graphics";
+import { useVoice } from "./voice";
 import { matchText, team } from "./match";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Session } from "./api";
@@ -119,6 +120,7 @@ function FanChat({
     }
   }
   async function send() {
+    if (view.status !== "Live") return;
     if (!account) return prompt();
     if (busy || !draft.trim()) return;
     setBusy(true);
@@ -236,7 +238,10 @@ function FanChat({
               placeholder="Talk about this over…"
               onChange={(e) => setDraft(e.target.value)}
             />
-            <button className="action" disabled={busy || !draft.trim()}>
+            <button
+              className="action"
+              disabled={view.status !== "Live" || busy || !draft.trim()}
+            >
               {busy ? "Checking…" : "Send"}
             </button>
           </div>
@@ -250,7 +255,11 @@ function FanChat({
           )}
         </form>
       ) : (
-        <button className="action" onClick={prompt}>
+        <button
+          className="action"
+          disabled={view.status !== "Live"}
+          onClick={prompt}
+        >
           Log in to chat
         </button>
       )}
@@ -263,7 +272,7 @@ const suggestions = [
   "Who has taken the most wickets?",
   "What happened in the last over?",
 ];
-function Ask({ enabled }: { enabled?: boolean }) {
+function Ask({ enabled, active }: { enabled?: boolean; active: boolean }) {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{
@@ -271,8 +280,15 @@ function Ask({ enabled }: { enabled?: boolean }) {
     answer?: string;
     error?: string;
   }>();
+  const voice = useVoice(
+    active,
+    setQuestion,
+    result?.answer && !result.answer.startsWith("That information")
+      ? matchText(result.answer)
+      : undefined,
+  );
   async function send(q: string) {
-    if (!q.trim() || busy) return;
+    if (!active || voice.listening || !q.trim() || busy) return;
     setQuestion(q);
     setBusy(true);
     setResult(undefined);
@@ -304,7 +320,11 @@ function Ask({ enabled }: { enabled?: boolean }) {
       </p>
       <div className="suggestions">
         {suggestions.map((q) => (
-          <button key={q} disabled={busy} onClick={() => void send(q)}>
+          <button
+            key={q}
+            disabled={!active || voice.listening || busy}
+            onClick={() => void send(q)}
+          >
             {q}
           </button>
         ))}
@@ -316,6 +336,19 @@ function Ask({ enabled }: { enabled?: boolean }) {
           <>
             <b>{result.question}</b>
             <p>{result.answer ? matchText(result.answer) : result.error}</p>
+            {voice.playable &&
+              result.answer &&
+              !result.answer.startsWith("That information") && (
+                <button
+                  type="button"
+                  className="speak"
+                  disabled={!active}
+                  onClick={voice.read}
+                >
+                  <Icon name={voice.speaking ? "stop" : "speaker"} size={16} />
+                  {voice.speaking ? "Stop speaking" : "Read aloud"}
+                </button>
+              )}
             {result.answer && (
               <small>
                 {result.answer.startsWith("That information")
@@ -326,6 +359,7 @@ function Ask({ enabled }: { enabled?: boolean }) {
             {result.error && (
               <button
                 className="link"
+                disabled={!active || voice.listening}
                 onClick={() => void send(result.question)}
               >
                 Retry
@@ -346,15 +380,39 @@ function Ask({ enabled }: { enabled?: boolean }) {
         <div className="composer">
           <input
             id="ask-input"
+            readOnly={voice.listening}
             maxLength={300}
             value={question}
             placeholder="How many balls are left?"
             onChange={(e) => setQuestion(e.target.value)}
           />
-          <button className="action" disabled={busy || !question.trim()}>
+          {voice.supported && (
+            <button
+              className="mic"
+              type="button"
+              onClick={voice.toggle}
+              aria-pressed={voice.listening}
+              aria-label={
+                voice.listening ? "Stop listening" : "Start listening"
+              }
+              disabled={busy || !active}
+            >
+              <Icon name={voice.listening ? "stop" : "mic"} />
+            </button>
+          )}
+          <button
+            className="action"
+            disabled={!active || voice.listening || busy || !question.trim()}
+          >
             Ask
           </button>
         </div>
+        <small role="status">{voice.message}</small>
+        <small className="speech-note">
+          {voice.supported
+            ? "Voice input may send speech to your browser provider and require internet. Review the text before asking."
+            : "Voice input unavailable in this browser. Type a question instead."}
+        </small>
       </form>
     </section>
   );
@@ -391,7 +449,10 @@ export function Community(props: Props) {
   return (
     <div className="zone">
       <FanChat {...props} key={cycle} draft={draft} setDraft={setDraft} />
-      <Ask enabled={reports?.askAvailable} />
+      <Ask
+        enabled={reports?.askAvailable}
+        active={!!props.active && view.status === "Live"}
+      />
       {error && <p role="alert">Innings summaries unavailable. Retrying…</p>}
       {reports?.summaries.map((r) => (
         <section key={r.cycle + "-" + r.innings} className="panel card recap">

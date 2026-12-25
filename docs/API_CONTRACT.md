@@ -1,5 +1,22 @@
 # Krikbuzz Live API
 
+## Phase 7 Web Push
+
+Push routes return JSON with Cache-Control no-store. Except for the public key, every route requires the existing verified Bearer token. Devices belong to one account. Use the device UUID returned by registration. The filter is the **batting** team losing a wicket, one of IND, AUS or ALL.
+
+| Method and path             | Request                                                                                            | Success                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| GET /api/push/public-key    | Public                                                                                             | 200 `{publicKey: string \| null}`                               |
+| POST /api/push/subscribe    | `{team,subscription:{endpoint,expirationTime?,keys:{p256dh,auth}}}` from PushSubscription.toJSON() | 201 `{id,team,fingerprint}`                                     |
+| GET /api/push/preferences   | No body                                                                                            | 200 `{devices:[{id,team,fingerprint}]}`                         |
+| PATCH /api/push/preferences | `{id,team}`                                                                                        | 200 `{id,team}`                                                 |
+| DELETE /api/push/subscribe  | `{id}` or `{endpoint}` on sign-out                                                                 | 200 `{disabled:true}`                                           |
+| POST /api/push/test         | `{id}`                                                                                             | 200 `{accepted:true}` when the push service accepts the request |
+
+The fingerprint is SHA-256 of the endpoint for matching the local browser without listing private URLs or encryption keys. Repeated registration of the same credentials returns the same device. Change its filter via PATCH. Up to ten devices per account, ten registration attempts and two test sends per minute per account. Ordinary errors use `{error,fields?}`. Expect 400 for invalid payloads or unsupported destinations, 401 for authentication, 404 for missing or unowned devices, 409 for registration conflicts or device limits, 410 for expired test recipients, 413 above 5 KiB, 429 with Retry-After for limits and 503 for unavailable checks, keys or provider.
+
+Push payloads contain title, body, tag and expires (Unix milliseconds). A wicket tag combines demo and the committed ball sequence. It does not allocate a sequence or add socket frames. Voice submissions use the unchanged POST /api/matches/demo/ask after review. Offline data is read-only.
+
 ## Phase 6 read extensions
 
 Public GET `/api/matches/demo/archive?cycle=7&before=1520` returns `{cycle, balls, nextBefore}`. Omit cycle for the active cycle. Omit before to begin at the newest delivery. Each page contains up to 128 standard ball objects in ascending sequence order, strictly below the optional cursor. Use nextBefore with the **same cycle** to read earlier pages. Null ends pagination. An empty cycle returns an empty array. Unknown matches and cycles return 404. Invalid or extra fields return 400. Both parameters must be positive decimal integers. Cycle must fit a signed 32-bit integer and before a safe JavaScript integer. This endpoint never advances the WebSocket cursor. The assessment replay endpoint still returns all deliveries after since.

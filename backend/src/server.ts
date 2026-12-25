@@ -8,8 +8,21 @@ import { ballBus } from "./bus.js";
 import { Groq } from "./ai.js";
 import { Quota } from "./quota.js";
 import { worker } from "./jobs.js";
+import { pushWorker } from "./push.js";
+import { config as dotenv } from "dotenv";
 
-const config = readConfig();
+// Allow empty example placeholders. A configured environment always wins.
+const local = dotenv({
+  path: ".env.vapid",
+  processEnv: {},
+  quiet: true,
+}).parsed;
+const config = readConfig({
+  ...process.env,
+  VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || local?.VAPID_PUBLIC_KEY,
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || local?.VAPID_PRIVATE_KEY,
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT || local?.VAPID_SUBJECT,
+});
 const db = database(config.DATABASE_URL);
 const redis = redisClient(config.REDIS_URL);
 let hub: ReturnType<typeof attachHub> | undefined;
@@ -23,6 +36,7 @@ const bus = ballBus(
   (e) => hub?.update(e),
 );
 let stopWorker: (() => Promise<void>) | undefined;
+let stopPush: (() => Promise<void>) | undefined;
 const simulator = new Simulator(db, config.SIMULATOR_INTERVAL_MS, (ball) => {
   // Local load harness only. Measure after commit on the same monotonic clock as the clients.
   if (process.send && process.env.WS_TIMING === "1")
@@ -69,6 +83,12 @@ async function start() {
         : "Groq disabled or missing key. Chat fails closed. Commentary jobs wait.",
     );
     stopWorker = worker(db, ai, bus.announce);
+    stopPush = pushWorker(db, config);
+    console.log(
+      stopPush
+        ? "Wicket alerts enabled"
+        : "Wicket alerts unavailable. Check VAPID settings.",
+    );
   });
   server.once("error", () => {
     console.error("Could not listen on configured port");
@@ -78,10 +98,12 @@ async function start() {
   const shutdown = () => {
     const stopped = stop?.();
     const drained = stopWorker?.();
+    const pushed = stopPush?.();
     const disconnected = hub?.close();
     server.close(async () => {
       await stopped;
       await drained;
+      await pushed;
       await disconnected;
       await close();
     });

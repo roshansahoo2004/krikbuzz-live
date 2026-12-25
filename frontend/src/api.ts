@@ -55,7 +55,12 @@ export function subscribe(listener: () => void) {
   };
 }
 export function saveSession(value: Session | null) {
-  if (current && !value) endPreview();
+  if (current && !value) {
+    endPreview();
+    void detach(current).catch(() => {
+      /* Offline logout still clears the account. */
+    });
+  }
   current = value;
   try {
     if (value) sessionStorage.setItem(key, JSON.stringify(value));
@@ -65,10 +70,26 @@ export function saveSession(value: Session | null) {
   }
   for (const notify of listeners) notify();
 }
+async function detach(auth: Session) {
+  if (!navigator.serviceWorker) return;
+  const worker = await navigator.serviceWorker.getRegistration();
+  const sub = await worker?.pushManager?.getSubscription();
+  if (!sub) return;
+  // Unsubscribe locally even if the token expired or the network is down.
+  await Promise.allSettled([
+    sub.unsubscribe(),
+    api("push/subscribe", {
+      method: "DELETE",
+      auth,
+      body: { endpoint: sub.endpoint },
+    }),
+  ]);
+}
 export async function api<T>(
   path: string,
   options: {
     body?: unknown;
+    method?: "PATCH" | "DELETE";
     auth?: Session | null;
     cycle?: number;
     signal?: AbortSignal;
@@ -79,8 +100,9 @@ export async function api<T>(
     path.endsWith("/chat") || path.endsWith("/ask") ? 32000 : 8000,
   );
   const response = await fetch(base + "/api/" + path, {
-    method: body ? "POST" : "GET",
+    method: options.method ?? (body ? "POST" : "GET"),
     redirect: "error",
+    cache: "no-store",
     headers: {
       ...(body ? { "Content-Type": "application/json" } : {}),
       ...(auth ? { Authorization: "Bearer " + auth.token } : {}),

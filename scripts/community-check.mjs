@@ -81,8 +81,11 @@ export async function communityCheck(page, origin) {
     .locator(".recap")
     .filter({ hasText: "AI innings summary" })
     .first();
-  await recap.waitFor({ timeout: 45000 });
+  // Even an accelerated innings can exceed 45s with illegal deliveries and polling.
+  await recap.waitFor({ timeout: 80000 });
   assert.equal(await recap.locator("li").count(), 3);
+  assert.match(await recap.innerText(), /Innings 1/);
+  assert.match(await recap.innerText(), /Cycle 1/);
   checkNames(await recap.textContent());
   await page.getByRole("link", { name: "Live Matches" }).click();
   await page

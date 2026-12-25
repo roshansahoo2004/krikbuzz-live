@@ -1,3 +1,4 @@
+import { loadScore } from "./offline";
 import {
   currentAttack,
   score,
@@ -48,6 +49,8 @@ type Snapshot = Pick<
   lastSeq: number;
 };
 export type Game = {
+  savedAt?: number;
+  restored?: boolean;
   state: State;
   seq: number;
   feed: Ball[];
@@ -177,6 +180,12 @@ export function follow(render: (view: View) => void) {
   let windowVersion = 0,
     boardVersion = 0;
   let game: Game | undefined;
+  let recovering = false;
+  let watermark = 0;
+  function fallback() {
+    if (!game) game = loadScore();
+    recovering = !!game;
+  }
   let socket: WebSocket | undefined;
   let request: AbortController | undefined;
   let timer: number | undefined;
@@ -184,6 +193,16 @@ export function follow(render: (view: View) => void) {
   let retries = 0,
     version = 0;
   function status(status: Status) {
+    if (game?.restored && recovering && status !== "Live") status = "Offline";
+    if (status === "Live" && game) {
+      if (recovering && game.seq < watermark) status = "Reconnecting";
+      else {
+        if (recovering) windowVersion++;
+        if (!game.savedAt || recovering)
+          game = { ...game, savedAt: Date.now(), restored: false };
+        recovering = false;
+      }
+    }
     render({
       status,
       game,
@@ -206,7 +225,9 @@ export function follow(render: (view: View) => void) {
   }
   function retry() {
     cancel();
+    if (!game && !retries) fallback();
     if (!navigator.onLine) {
+      fallback();
       status("Offline");
       return;
     }
@@ -221,12 +242,13 @@ export function follow(render: (view: View) => void) {
     cancel();
     const current = version;
     if (!navigator.onLine) {
+      fallback();
       status("Offline");
       return;
     }
-    status(retries ? "Reconnecting" : "Connecting");
+    status(retries || recovering ? "Reconnecting" : "Connecting");
     try {
-      if (!game) {
+      if (!game || (game.restored && retries >= 3)) {
         const controller = new AbortController();
         request = controller;
         const signal = AbortSignal.any([
@@ -236,18 +258,26 @@ export function follow(render: (view: View) => void) {
         const res = await fetch(base + "/api/matches", { signal });
         if (!res.ok) throw Error();
         const snapshot: Snapshot = (await res.json()).matches[0];
-        const recent = await fetch(
-          base +
-            "/api/matches/demo/balls?since=" +
-            Math.max(0, snapshot.lastSeq - 16),
-          { signal },
-        );
-        if (!recent.ok) throw Error();
-        const feed = await recent.json();
-        if (version !== current) return;
-        game = restore(snapshot, feed.balls);
-        status("Connecting");
+        // A stale or incompatible cursor can be refused at upgrade. Bootstrap
+        // again only when the server cannot resume from that cursor.
+        if (game && snapshot.lastSeq >= game.seq) {
+          watermark = snapshot.lastSeq;
+        } else {
+          const recent = await fetch(
+            base +
+              "/api/matches/demo/balls?since=" +
+              Math.max(0, snapshot.lastSeq - 16),
+            { signal },
+          );
+          if (!recent.ok) throw Error();
+          const feed = await recent.json();
+          if (version !== current) return;
+          game = restore(snapshot, feed.balls);
+          recovering = false;
+          status("Connecting");
+        }
       }
+      if (current !== version) return;
       const url = new URL(
         import.meta.env.VITE_WS_URL || base + "/ws",
         location.href,
@@ -288,6 +318,36 @@ export function follow(render: (view: View) => void) {
       }
       ws.onopen = () => {
         if (version === current) {
+          if (recovering && game) {
+            // An open socket does not yet mean replay has caught up.
+            watermark = Infinity;
+            const cursor = game.seq;
+            void fetch(base + "/api/matches", {
+              cache: "no-store",
+              signal: AbortSignal.timeout(6000),
+            })
+              .then(async (res) => {
+                if (!res.ok) throw Error();
+                const snapshot: Snapshot = (await res.json()).matches[0];
+                if (current !== version || !game) return;
+                if (
+                  snapshot.id !== "demo" ||
+                  !Number.isSafeInteger(snapshot.lastSeq) ||
+                  snapshot.lastSeq < cursor
+                ) {
+                  game = undefined;
+                  recovering = false;
+                  throw Error();
+                }
+                watermark = snapshot.lastSeq;
+                if (game.seq === watermark)
+                  game = { ...game, state: restore(snapshot, []).state };
+                status("Live");
+              })
+              .catch(() => {
+                if (current === version) retry();
+              });
+          }
           connected++;
           void refreshLines();
           windowVersion++;
@@ -346,6 +406,7 @@ export function follow(render: (view: View) => void) {
   }
   function offline() {
     cancel();
+    fallback();
     status("Offline");
   }
   window.addEventListener("offline", offline);
