@@ -2,7 +2,7 @@
 
 ## Release decision
 
-Use a continuously running Linux host with persistent disk, Docker Engine and Compose v2.24.4+ for the included stack. Prefer an existing authorized machine with a domain. Caddy terminates TLS, serves the PWA and upgrades `/ws`. The API, PostgreSQL 16 and Redis 7 have no published host ports. Only TCP 80/443 need public ingress. Restrict administrative access separately. This single-host layout reduces latency and third-party command costs. It has a single point of failure. It passed the [local container check](VERIFICATION.md). No public host, DNS, certificate, payment method or cloud account was provisioned.
+Use a continuously running Linux host with persistent disk, Docker Engine and Compose v2.24.4+ for the included stack. Prefer an existing authorized machine with a domain. Caddy terminates TLS, serves the PWA and upgrades `/ws`. The API, PostgreSQL 16 and Redis 7 have no published host ports. Only TCP 80/443 need public ingress. Restrict administrative access separately. This single-host layout reduces latency and third-party command costs. It has a single point of failure. The [local container check](VERIFICATION.md) uses isolated services and a test certificate.
 
 ## From a clean checkout
 

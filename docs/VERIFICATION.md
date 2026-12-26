@@ -1,6 +1,6 @@
 # Phase 8 release evidence
 
-Local verification from a Windows working tree based on `b163137`. No third-party production load or public release. See [requirement coverage](TRACEABILITY.md) and [deployment assumptions](DEPLOYMENT.md).
+These results come from a Windows working tree based on `b163137`. All load measurements were taken locally. Visit the [live application](https://krikbuzz-matchcentre.duckdns.org) for the deployed experience. See [requirement coverage](TRACEABILITY.md) and [deployment assumptions](DEPLOYMENT.md).
 
 ## Engineering checks
 
@@ -76,7 +76,7 @@ Reviewed the reachable Git history, current checkout and production frontend ass
 - Password hashing uses bcrypt cost 12. JWT verification restricts algorithm, expiry, issuer, audience and subject. The database supplies current roles. Keep browser session tokens out of caches and scripts from other origins. Caddy limits script origins. The service worker excludes authorization headers and dynamic routes.
 - Authentication uses Redis at 20 attempts per 15 minutes per client IP. Ask allows 30/min per IP, chat five per rolling ten seconds per user. Body parsers have route-specific limits from 1 to 16 KiB. Public reads and history have no global ingress throttle. Apply host-level bandwidth and abuse controls for a public launch while preserving assessment clients. Socket origin checks apply when Origin is present. Non-browser clients without it can view public data.
 - Error responses and inference diagnostics exclude raw secrets and internal exceptions. React renders text. Only permitted structured choices are accepted. Invalid moderation fails closed. Review third-party processing terms before allowing users to submit personal content. The guest preview depends on browser storage and does not authorize API calls.
-- Source, lockfile, five migrations, configuration templates, Docker files, test scripts and documentation are present. The checkout had no Git remote or separate license. No public repository, deployment URL, production secrets, account activation or submission were created. Before publishing, confirm the original rubric, intended visibility and licensing, review the diff including new files, restrict deployment access, verify off-host backups and perform a real phone and public HTTPS/WSS smoke check.
+- Source, lockfile, five migrations, configuration templates, Docker files, test scripts and documentation are present. The repository has no separate license. For release reviews, confirm the original rubric, intended visibility and licensing, review the diff including new files, restrict deployment access, verify off-host backups and perform a real phone and public HTTPS/WSS smoke check.
 
 Suggested repository description — Live simulated T20 cricket with durable WebSocket replay, transactional predictions, moderated fan chat, grounded AI and an offline PWA.
 

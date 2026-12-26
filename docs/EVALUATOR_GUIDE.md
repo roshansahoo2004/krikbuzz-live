@@ -4,7 +4,9 @@ Allow about five minutes after setup. The India–Australia T20 uses real player
 
 ## Start here
 
-Follow the [local quick start](../README.md#run-locally). Open [the match centre](http://localhost:5173) and check [readiness](http://localhost:4000/api/ready). Expect HTTP 200 and `{"status":"ready"}`. The separate [health endpoint](http://localhost:4000/api/health) returns `{"status":"ok"}`.
+Open the [live match centre](https://krikbuzz-matchcentre.duckdns.org) to follow the walkthrough without local setup.
+
+To reproduce the checks locally, follow the [local quick start](../README.md#run-locally). Open [the local match centre](http://localhost:5173) and check [readiness](http://localhost:4000/api/ready). Expect HTTP 200 and `{"status":"ready"}`. The separate [health endpoint](http://localhost:4000/api/health) returns `{"status":"ok"}`.
 
 The quick start disables external inference. Scores, predictions and supported statistical questions still work. For a reproducible chat and AI demonstration without provider credentials, use the controlled Chrome check below.
 
@@ -37,4 +39,4 @@ The community check covers approved chat, HTTP 422 and 429, reconnect, grounded 
 - **AI commentary is partial.** The sampled database held 1,260 AI-enhanced balls out of 18,668 (6.75%). The free-tier budget supports at most 3.06% of a continuous two-second feed under the documented assumptions. Check the source label on each line.
 - **Device limits.** Chrome received real background push events. OS banner visibility, installation and physical microphone input remain unverified. Speech tests used browser mocks.
 
-[Requirement matrix](TRACEABILITY.md) · [API contract](API_CONTRACT.md) · [Demo narration](DEMO_SCRIPT.md) · [Scaling analysis](SCALABILITY.md)
+[Requirement matrix](TRACEABILITY.md) · [API contract](API_CONTRACT.md) · [Scaling analysis](SCALABILITY.md)

@@ -1,10 +1,12 @@
 # Krikbuzz Live
 
+**Live Application:** <https://krikbuzz-matchcentre.duckdns.org>
+
 **AccioJob Full Stack Developer Round 2** · A live T20 match centre for following a simulated India–Australia game, predicting over totals and discussing the action. The assessment focuses on preserving an ordered match history while clients disconnect, servers restart and external services fail.
 
 **Simulated cricket match featuring real player names. Scores, events and performances are computer-generated. Not an official live broadcast.** The fixed teams draw inspiration from the 2024 T20 World Cup squads.
 
-[Evaluator walkthrough](docs/EVALUATOR_GUIDE.md) · [Four-minute demo](docs/DEMO_SCRIPT.md) · [Scaling to 100,000 fans](docs/SCALABILITY.md)
+[Evaluator walkthrough](docs/EVALUATOR_GUIDE.md) · [Scaling to 100,000 fans](docs/SCALABILITY.md)
 
 [Requirement matrix](docs/TRACEABILITY.md) · [Final verification](docs/VERIFICATION.md) · [API](docs/API_CONTRACT.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOYMENT.md)
 
@@ -70,6 +72,6 @@ node --env-file=backend/.env scripts/outage-load.mjs
 node scripts/container-check.mjs
 ```
 
-The final [evidence report](docs/VERIFICATION.md) covers 283 tests, local browser checks and four 50-client runs. The isolated Docker check builds the production images and exercises HTTPS and WSS. See the [release procedure and capacity assessment](docs/DEPLOYMENT.md) before provisioning a host. No public deployment is included.
+The [verification report](docs/VERIFICATION.md) covers 283 tests, local browser checks and four local 50-client runs. The isolated Docker check builds the production images and exercises HTTPS and WSS. See the [deployment runbook](docs/DEPLOYMENT.md) for release steps and capacity estimates.
 
 [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Engineering rules](AGENTS.md). No redistribution license is included. Review licensing and repository visibility with the author before publication.
