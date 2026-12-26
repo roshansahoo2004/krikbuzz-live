@@ -2,7 +2,7 @@
 
 **Live Application:** <https://krikbuzz-matchcentre.duckdns.org>
 
-**AccioJob Full Stack Developer Round 2** · A live T20 match centre for following a simulated India–Australia game, predicting over totals and discussing the action. The assessment focuses on preserving an ordered match history while clients disconnect, servers restart and external services fail.
+**Krikbuzz Live** · A real-time, full-stack T20 cricket match centre featuring simulated India–Australia matches, live scoreboards, ball-by-ball AI commentary, over predictions, leaderboards, interactive fan chat, and AI-powered match insights. Built with a focus on reliable WebSocket communication, persistent match history, fault tolerance, and scalable architecture.
 
 **Simulated cricket match featuring real player names. Scores, events and performances are computer-generated. Not an official live broadcast.** The fixed teams draw inspiration from the 2024 T20 World Cup squads.
 
