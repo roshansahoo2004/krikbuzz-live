@@ -1,0 +1,105 @@
+name: krikbuzz-production
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: krikbuzz
+      POSTGRES_DB: krikbuzz
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - scores:/var/lib/postgresql/data
+      - ./deploy/init.sql:/docker-entrypoint-initdb.d/01-app.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krikbuzz -d krikbuzz"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command:
+      [
+        "sh",
+        "-c",
+        'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"',
+      ]
+    volumes: ["limits:/data"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG',
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  migrate:
+    profiles: ["release"]
+    command:
+      [
+        "sh",
+        "-ec",
+        "npm run db:deploy && cd backend && ../node_modules/.bin/prisma db execute --file grants.sql",
+      ]
+    build: { context: ., target: migrate }
+    environment:
+      DATABASE_URL: postgresql://krikbuzz:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/krikbuzz
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    build: { context: ., target: api }
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      TRUST_PROXY_HOPS: 1
+      CORS_ORIGINS: https://${SITE_HOST:?Set SITE_HOST}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      DATABASE_URL: postgresql://krikbuzz_api:${API_DB_PASSWORD:?Set API_DB_PASSWORD}@postgres:5432/krikbuzz
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_FREE_ONLY: "true"
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-8000}
+      AI_MAX_CONCURRENCY: ${AI_MAX_CONCURRENCY:-2}
+      AI_PROVIDER_ORDER: ${AI_PROVIDER_ORDER:-groq,gemini,openrouter}
+      AI_COMMENTARY_ORDER: ${AI_COMMENTARY_ORDER:-${AI_PROVIDER_ORDER:-groq,gemini,openrouter}}
+      AI_ASK_ORDER: ${AI_ASK_ORDER:-${AI_PROVIDER_ORDER:-groq,gemini,openrouter}}
+      AI_MODERATION_ORDER: ${AI_MODERATION_ORDER:-${AI_PROVIDER_ORDER:-groq,gemini,openrouter}}
+      AI_SUMMARY_ORDER: ${AI_SUMMARY_ORDER:-${AI_PROVIDER_ORDER:-groq,gemini,openrouter}}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_COMMENTARY_MODEL: ${GROQ_COMMENTARY_MODEL:-openai/gpt-oss-20b}
+      GROQ_ASK_MODEL: ${GROQ_ASK_MODEL:-openai/gpt-oss-120b}
+      GROQ_MODERATION_MODEL: ${GROQ_MODERATION_MODEL:-openai/gpt-oss-safeguard-20b}
+      GROQ_SUMMARY_MODEL: ${GROQ_SUMMARY_MODEL:-openai/gpt-oss-120b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_COMMENTARY_MODEL: ${GEMINI_COMMENTARY_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_ASK_MODEL: ${GEMINI_ASK_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_MODERATION_MODEL: ${GEMINI_MODERATION_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_SUMMARY_MODEL: ${GEMINI_SUMMARY_MODEL:-gemini-3.1-flash-lite}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  edge:
+    build: { context: ., target: edge }
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_HOST: ${SITE_HOST:?Set SITE_HOST}
+    volumes: ["certificates:/data", "edgeconfig:/config"]
+    depends_on:
+      api: { condition: service_healthy }
+volumes:
+  scores:
+  limits:
+  certificates:
+  edgeconfig:

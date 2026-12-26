@@ -1,0 +1,43 @@
+# What breaks first at 100,000 concurrent fans?
+
+**The first explicit application limit is WebSocket admission.** Assume 100,000 viewers follow the same simulated India–Australia match with one open socket each. The current [hub](../backend/src/hub.ts) counts pending upgrades and connected clients together. At 2,000 per process it rejects the next upgrade with HTTP 503. The [server](../backend/src/server.ts) uses that default. A host, proxy or file descriptor limit could fail earlier.
+
+Packing 2,000 connections onto each process requires at least 50 processes with no spare capacity. At a planning target of 1,500 per process, 67 processes hold 100,500 sockets. Losing one leaves only 99,000 slots at that target. Allow at least 68 for one process failure at that occupancy, plus headroom for uneven placement, rollouts and whole-host failures. These are arithmetic bounds. Only load testing can establish a safe density.
+
+## Measured baseline
+
+The [local Phase 8 runs](VERIFICATION.md#websocket-measurements) used **50 concurrent clients** on one computer, with one or two API processes. Across four runs, 1,960 live frames and 40 replay frames arrived in order without gaps or duplicates. The largest observed live latency was 15.989 ms and the largest gap between successive deliveries was 2.137 seconds. These short loopback runs exclude internet latency and do not establish capacity at 100,000 users.
+
+## After admission, bursts matter most
+
+The match produces one authoritative ball about every two seconds regardless of audience size. The expensive part is distributing it, then serving all the reads and writes it triggers.
+
+| Pressure point    | Estimate for one popular match                                                                                                                                                                  | Consequence                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Ball fan-out      | At an assumed 1.6 kB per frame, 100,000 sends carry 160 MB per ball. Average payload traffic is 640 Mbit/s. Delivering the burst within one second takes at least 1.28 Gbit/s across the fleet. | Socket writes, edge bandwidth, TLS and event-loop delays can exceed the delivery target even if average bandwidth looks safe. |
+| Slow clients      | Each peer has a 512 KiB send-buffer threshold. If 100,000 peers approached it together, queued bytes alone would approach 48.8 GiB across the fleet.                                            | This is a stress scenario, not reserved memory. Account separately for sockets, TLS, runtime and kernel buffers.              |
+| Reconnect storm   | If 10,000 fans miss 30 balls each, recovery sends 300,000 frames, about 480 MB at the same assumed size.                                                                                        | Different cursors reduce query sharing. Simultaneous handshakes and replay reads compete with live delivery.                  |
+| Predictions       | If 10% of fans submit in the final two seconds, 5,000 requests/s target the same match lock. At even 1 ms of serialized lock time per request, throughput tops out around 1,000/s.              | Lock waits can delay the very ball that closes eligibility. The 1 ms example is hypothetical.                                 |
+| Competition reads | A leaderboard invalidation can prompt every mounted board to refetch the same cycle. The current query groups settled picks and returns all ranked participants.                                | Repeated aggregation, response size and browser rendering grow together.                                                      |
+
+These estimates exclude chat, heartbeats, commentary updates, HTTP, retransmissions and protocol overhead. A busy chat room can dominate traffic long before the ball stream does.
+
+## How I would scale it
+
+1. **Distribute connections first.** Place multiple WebSocket gateways behind a WSS-capable load balancer using active connection counts. Stop new upgrades on draining nodes, spread reconnect attempts with jitter and keep the last-applied cursor. The current process starts simulator and worker loops as well as sockets. Separate gateway and worker roles before multiplying instances so every new gateway does not add writer polling and worker scans.
+2. **Preserve ordered replay.** Today [Redis Pub/Sub](../backend/src/bus.ts) wakes each instance. PostgreSQL stores committed history. The hub checks the high-water mark every 500 ms per occupied room, shares identical in-flight pages of up to 64 balls and uses one ordered drain per peer. Add a bounded recent-event cache per match, cap concurrent historical reads and reserve bandwidth for live traffic. Cache immutable delivery facts separately from later commentary changes. If a replica lags, read missing sequences from the primary. Never skip a cursor to reduce latency.
+3. **Protect the writer.** Keep the database deadline and a small redundant simulator pool. Use bounded connection pools across services. Measure row-lock waits and settlement time. If prediction contention dominates, introduce a per-cycle, innings and over eligibility record. Submissions could hold compatible shared locks while checking eligibility and inserting unique picks. The first delivery must close that same record under an exclusive lock in its transaction, including on wides and no-balls. Re-test innings transitions, voids, retries and lock order before replacing the current [match lock](../backend/src/predictions.ts).
+4. **Share public reads.** Materialize a ranked view keyed by match, cycle and settlement version. Coalesce rebuilds after commit and introduce a paginated view while preserving the existing API. Keep a fan’s private history outside shared caches. Separate Redis rate-limit and quota traffic from fan-out if latency or evictions grow. Adding Redis shards alone will not split one hot match channel.
+5. **Bound interactive work.** A popular chat needs a room-wide admission budget in addition to the existing per-user limit. Preserve fail-closed moderation and never queue unreviewed messages for public delivery. Isolate push and inference workers, retain durable leases and give interactive requests capacity ahead of background commentary. Compute each ball’s description once and distribute it to all viewers.
+
+## AI and storage limits exist even with one viewer
+
+At the configured cadence, 43,200 deliveries/day require 7,200 perfect six-ball batches. The default free-provider budgets leave up to 220 background calls after interactive reserves. Even at six results per call, that covers **1,320 deliveries/day, or 3.06%**, before summaries, token ceilings, failures or smaller batches. Additional replicas share the same quotas. The historical sample of 6.75% AI-enhanced commentary describes previously stored rows. It is not a sustainable rate forecast.
+
+Every new delivery gets verified simulated commentary immediately. Only validated model compositions receive the AI label. Monitor deferred work, oldest pending job and table growth. The [storage estimate](DEPLOYMENT.md#resource-budget) uses a modest example workload. Recalculate it for actual chat and prediction volumes before sizing a large deployment. Preserve historical replay when partitioning or archiving.
+
+## How to prove the next capacity target
+
+Use an authorized isolated environment, multiple load generators and controlled providers. Ramp through 500, 1,500 and 2,000 connections per gateway before increasing the fleet. Measure steady play, synchronized prediction bursts, slow readers, a gateway loss, Redis interruption and mass reconnects. Compare every client’s observed sequences against committed history.
+
+Track upgrade failures, active sockets, CPU, event-loop delay, queued bytes, egress, database pool waits, lock duration, replay lag, Redis latency, provider cooldowns and job age. Record p50, p95, p99 and maximum live delivery latency separately from replay time. Use synchronized clocks across hosts. Require no gaps or duplicates, all tested normal live frames within one second and a normal simulator interval no greater than three seconds. Report the highest verified load and any failure threshold.

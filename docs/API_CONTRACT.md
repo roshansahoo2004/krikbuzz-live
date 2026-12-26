@@ -1,5 +1,11 @@
 # Krikbuzz Live API
 
+## Production endpoints
+
+- Public `GET /api/health` always returns HTTP 200 with `{"status":"ok"}` while Express is serving. Use this for liveness.
+- Public `GET /api/ready` checks for the demo record and a Redis ping with a two-second response deadline. Success returns 200 `{"status":"ready"}`. Failure or timeout returns 503 `{"status":"unavailable"}`. It returns no infrastructure details. Check actual score freshness and optional provider status separately.
+- API responses carry `Cache-Control: no-store`. Production browsers use HTTPS and WSS on one origin by default. Exact additional origins must be configured for both HTTP and WebSocket access. See the [deployment guide](DEPLOYMENT.md). No existing payload or sequence number changes.
+
 ## Commentary and provider routing
 
 All existing routes, authorization and sequence semantics remain in force. The same public ball serializer serves HTTP history, archive, admin simulation and WebSockets. New balls add optional `detail` to the persisted snapshot and delivery view. It contains length, line, variation, shot, direction, contact, fielding, boundary, dismissal, batterRuns, faced, bowlerWickets, stand, milestones and phase. Nullable fields indicate inapplicable or unavailable facts. Stand includes extras and refers to the partnership ending on a wicket. Historical records can omit detail. Stable player IDs remain the wire format.

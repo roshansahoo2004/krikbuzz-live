@@ -35,7 +35,7 @@ async function discard() {
   await db.$disconnect();
 }
 import { chromium } from "playwright-core";
-import { createServer, preview as production } from "vite";
+import { preview as production } from "vite";
 import { generateVAPIDKeys } from "web-push";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -86,32 +86,18 @@ try {
       : {}),
     CORS_ORIGINS: origin,
   });
-  vite =
-    pwa || commentary
-      ? await production({
-          root: "frontend",
-          preview: {
-            host: "127.0.0.1",
-            port: pagePort,
-            strictPort: true,
-            proxy: {
-              "/api": "http://127.0.0.1:" + apiPort,
-              "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
-            },
-          },
-        })
-      : await createServer({
-          root: "frontend",
-          server: {
-            host: "127.0.0.1",
-            port: pagePort,
-            proxy: {
-              "/api": "http://127.0.0.1:" + apiPort,
-              "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
-            },
-          },
-        });
-  if (!pwa && !commentary) await vite.listen();
+  vite = await production({
+    root: "frontend",
+    preview: {
+      host: "127.0.0.1",
+      port: pagePort,
+      strictPort: true,
+      proxy: {
+        "/api": "http://127.0.0.1:" + apiPort,
+        "/ws": { target: "ws://127.0.0.1:" + apiPort, ws: true },
+      },
+    },
+  });
   const options = {
     channel: "chrome",
     headless: true,
@@ -138,7 +124,18 @@ try {
     ),
   );
   const errors = [];
-  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("pageerror", (err) => errors.push(err.name));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    // Negative API cases and deliberate network cuts are exercised below.
+    if (
+      /^Failed to load resource:.*(401|409|422|429|503|net::ERR_)/.test(text) ||
+      /^WebSocket connection to .*failed/.test(text)
+    )
+      return;
+    errors.push("Unexpected browser console error");
+  });
   await page.goto(origin);
   await page.locator(".Live").waitFor({ timeout: 10000 });
   const report = async () =>

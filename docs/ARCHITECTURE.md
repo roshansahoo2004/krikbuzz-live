@@ -1,5 +1,11 @@
 # Architecture
 
+## Production boundary
+
+The [release stack](DEPLOYMENT.md) routes a single origin through Caddy. Only the edge publishes ports. Caddy serves the built Vite shell, forwards /api and upgrades /ws to the private Express process. The theme bootstrap is a local script in the versioned service worker cache, compatible with the production script policy. Dynamic API responses are network-only. An independent readiness route checks PostgreSQL and Redis. Inference and Web Push availability are deliberately independent of score readiness.
+
+The API runtime image contains compiled Node output and production dependencies. A separate release target carries the Prisma CLI and migrations. The private database grants the app access to specific objects, including only commentary and overflow updates on historical balls. The entrypoint uses a non-root user and receives SIGTERM directly. Shutdown stops timers, drains workers and websockets, then closes stores. A deadline limits shutdown so the next process can recover durable state and expired leases. See [restart and load evidence](VERIFICATION.md).
+
 ## Commentary and provider routing
 
 This section supersedes the original Phase 5 Groq-only routing and measurements below.

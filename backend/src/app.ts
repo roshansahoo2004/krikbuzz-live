@@ -47,6 +47,11 @@ export function createApp(
 ) {
   const app = express();
   app.disable("x-powered-by");
+  if (config.TRUST_PROXY_HOPS) app.set("trust proxy", config.TRUST_PROXY_HOPS);
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
   app.use(
     helmet(),
     cors({
@@ -56,6 +61,27 @@ export function createApp(
   );
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
+  });
+  app.get("/api/ready", async (_req, res) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (!redis.isReady) throw Error();
+      const [match] = await Promise.race([
+        Promise.all([
+          db.match.findUnique({ where: { id: "demo" }, select: { id: true } }),
+          redis.ping(),
+        ]),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(Error()), 2000);
+        }),
+      ]);
+      if (!match) throw Error();
+      res.json({ status: "ready" });
+    } catch {
+      res.status(503).json({ status: "unavailable" });
+    } finally {
+      clearTimeout(timer);
+    }
   });
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -72,10 +98,6 @@ export function createApp(
     "/api/auth",
     limiter,
     express.json({ limit: "16kb" }),
-    (_req, res, next) => {
-      res.set("Cache-Control", "no-store");
-      next();
-    },
     authRouter(db, config.JWT_SECRET),
   );
   app.use("/api/matches", matches(db, config.JWT_SECRET, simulator));

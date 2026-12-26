@@ -17,6 +17,7 @@ export default defineConfig({
         const dist = join(root, "dist");
         const files = [
           "index.html",
+          "theme.js",
           "manifest.webmanifest",
           "mark.svg",
           "stadium.svg",

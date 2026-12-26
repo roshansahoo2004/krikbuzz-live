@@ -4,7 +4,7 @@ import express from "express";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createApp, redisClient } from "../src/app.js";
 import { authenticate, requireRole } from "../src/auth.js";
 import { errorHandler } from "../src/errors.js";
@@ -55,6 +55,71 @@ afterAll(async () => {
   }
 });
 
+function production() {
+  return {
+    NODE_ENV: "production",
+    JWT_SECRET: randomUUID() + randomUUID(),
+    DATABASE_URL: "postgresql://app:" + randomUUID() + "@postgres:5432/db",
+    REDIS_URL: "redis://:" + randomUUID() + "@redis:6379",
+    CORS_ORIGINS: "https://cricket.example.org",
+    TRUST_PROXY_HOPS: "1",
+  };
+}
+it("requires independent secrets and explicit HTTPS origins in production", () => {
+  const env = production();
+  expect(readConfig(env).TRUST_PROXY_HOPS).toBe(1);
+  for (const override of [
+    { JWT_SECRET: "0".repeat(64) },
+    { GROQ_API_KEY: env.JWT_SECRET },
+    { TRUST_PROXY_HOPS: "8" },
+    { CORS_ORIGINS: "https://*.example.org" },
+    { CORS_ORIGINS: "http://example.org" },
+  ]) {
+    expect(() => readConfig({ ...env, ...override })).toThrow();
+  }
+});
+it("requires authenticated encrypted connections to external data stores", () => {
+  const env = production(),
+    db = env.DATABASE_URL.replace("@postgres", "@db.example.org"),
+    cache = env.REDIS_URL.replace("@redis", "@cache.example.org");
+  expect(() => readConfig({ ...env, DATABASE_URL: db })).toThrow(/PostgreSQL/);
+  expect(() => readConfig({ ...env, REDIS_URL: cache })).toThrow(/Redis/);
+  expect(() =>
+    readConfig({ ...env, REDIS_URL: "rediss://cache.example.org" }),
+  ).toThrow(/Redis/);
+  expect(() =>
+    readConfig({
+      ...env,
+      DATABASE_URL: db + "?sslmode=verify-full",
+      REDIS_URL: cache.replace("redis:", "rediss:"),
+    }),
+  ).not.toThrow();
+});
+it("keeps liveness independent of failed readiness without exposing dependency errors", async () => {
+  const ping = vi
+    .spyOn(redis, "ping")
+    .mockRejectedValueOnce(Error("internal connection details"));
+  try {
+    await request(api)
+      .get("/api/ready")
+      .expect(503, { status: "unavailable" })
+      .expect("Cache-Control", "no-store");
+    await request(api).get("/api/health").expect(200, { status: "ok" });
+  } finally {
+    ping.mockRestore();
+  }
+});
+it("does not allow arbitrary web origins or cache API responses", async () => {
+  const res = await request(api)
+    .get("/api/health")
+    .set("Origin", "https://untrusted.example")
+    .expect("Cache-Control", "no-store");
+  expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  await request(api)
+    .get("/api/health")
+    .set("Origin", config.CORS_ORIGINS[0]!)
+    .expect("Access-Control-Allow-Origin", config.CORS_ORIGINS[0]!);
+});
 it("serves exactly the health contract", async () => {
   await request(api)
     .get("/api/health")

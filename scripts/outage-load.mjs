@@ -7,7 +7,9 @@ import { URL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { database } from "../backend/dist/database.js";
 const db = database(process.env.DATABASE_URL);
-const schema = "outage_" + randomUUID().replaceAll("-", "");
+const baseline = process.argv.includes("--baseline");
+const schema =
+  (baseline ? "browser_" : "outage_") + randomUUID().replaceAll("-", "");
 const url = new URL(process.env.DATABASE_URL);
 url.searchParams.set("schema", schema);
 const vapid = generateVAPIDKeys();
@@ -47,30 +49,33 @@ try {
         passwordHash: randomUUID(),
       },
     });
-    const device = await testDb.pushDevice.create({
-      data: {
-        userId: user.id,
-        endpoint: "https://fcm.googleapis.com/fcm/send/" + randomUUID(),
-        auth: randomBytes(16).toString("base64url"),
-        p256dh: generateVAPIDKeys().publicKey,
-        team: "ALL",
-        lastSeq: 0n,
-      },
-    });
+    const device = baseline
+      ? null
+      : await testDb.pushDevice.create({
+          data: {
+            userId: user.id,
+            endpoint: "https://fcm.googleapis.com/fcm/send/" + randomUUID(),
+            auth: randomBytes(16).toString("base64url"),
+            p256dh: generateVAPIDKeys().publicKey,
+            team: "ALL",
+            lastSeq: 0n,
+          },
+        });
     for (const two of [false, true]) {
       const match = await testDb.match.findUniqueOrThrow({
         where: { id: "demo" },
       });
-      await testDb.pushDevice.update({
-        where: { id: device.id },
-        data: {
-          lastSeq: match.lastSeq,
-          attempts: 0,
-          pending: null,
-          lease: null,
-          dueAt: new Date(0),
-        },
-      });
+      if (device)
+        await testDb.pushDevice.update({
+          where: { id: device.id },
+          data: {
+            lastSeq: match.lastSeq,
+            attempts: 0,
+            pending: null,
+            lease: null,
+            dueAt: new Date(0),
+          },
+        });
       if (!(await writer.deliver("admin")).wicket)
         await writer.deliver("admin");
       if (two) {
@@ -86,6 +91,16 @@ try {
       const rows = await testDb.ball.findMany({
         where: { seq: { gt: match.lastSeq } },
       });
+      if (baseline) {
+        if (!rows.some((row) => row.commentary))
+          throw Error("Controlled provider did not process deliveries");
+        console.log(
+          "Baseline AI updates",
+          rows.filter((row) => row.commentary).length,
+        );
+        continue;
+      }
+      if (!device) throw Error("Missing push device");
       if (
         !rows.every(
           (row) =>

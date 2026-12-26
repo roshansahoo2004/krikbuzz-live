@@ -10,15 +10,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="theme-color" content="#0d1930" />
-    <script>
-      try {
-        const mode = localStorage.getItem("krikbuzz.theme");
-        if (mode === "dark" || mode === "light")
-          document.documentElement.dataset.theme = mode;
-      } catch {
-        /* CSS follows the system by default. */
-      }
-    </script>
+    <script src="/theme.js"></script>
     <title>Krikbuzz Live</title>
   </head>
   <body>

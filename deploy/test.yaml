@@ -1,0 +1,19 @@
+# Used only by scripts/container-check.mjs with a unique project name.
+# No published ports or persistent database volumes.
+services:
+  postgres:
+    volumes: !override
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+      - ./deploy/init.sql:/docker-entrypoint-initdb.d/01-app.sql:ro
+  redis:
+    volumes: !override
+      - type: tmpfs
+        target: /data
+  edge:
+    ports: !reset []
+    volumes: !override
+      - type: tmpfs
+        target: /data
+      - type: tmpfs
+        target: /config

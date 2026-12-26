@@ -22,6 +22,10 @@ const flash = z.preprocess(
   z.literal("gemini-3.1-flash-lite").default("gemini-3.1-flash-lite"),
 );
 const schema = z.object({
+  NODE_ENV: z
+    .enum(["production", "development", "test"])
+    .default("development"),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(3).default(0),
   AI_FREE_ONLY: z.literal("true").default("true"),
   AI_PROVIDER_ORDER: order.prefault("groq,gemini,openrouter"),
   AI_COMMENTARY_ORDER: order.optional(),
@@ -76,5 +80,43 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
       "Invalid configuration for " +
         result.error.issues.map((i) => i.path[0]).join(", "),
     );
-  return result.data;
+  const cfg = result.data;
+  if (cfg.NODE_ENV === "production") {
+    const db = new URL(cfg.DATABASE_URL),
+      cache = new URL(cfg.REDIS_URL);
+    if (
+      cfg.JWT_SECRET.length < 43 ||
+      new Set(cfg.JWT_SECRET).size < 12 ||
+      [
+        db.password,
+        cache.password,
+        cfg.GROQ_API_KEY,
+        cfg.GEMINI_API_KEY,
+        cfg.OPENROUTER_API_KEY,
+        cfg.VAPID_PRIVATE_KEY,
+      ].includes(cfg.JWT_SECRET)
+    )
+      throw Error("Supply an independent random production JWT_SECRET");
+    if (
+      cfg.CORS_ORIGINS.some(
+        (value) => !value.startsWith("https://") || value.includes("*"),
+      )
+    )
+      throw Error("Use explicit HTTPS origins in production");
+    // Cleartext protocols are restricted to the private Compose services.
+    if (
+      (cache.protocol !== "rediss:" && cache.hostname !== "redis") ||
+      !cache.password
+    )
+      throw Error("Use authenticated Redis with TLS outside Compose");
+    if (
+      !db.password ||
+      (db.hostname !== "postgres" &&
+        db.searchParams.get("sslmode") !== "verify-full")
+    )
+      throw Error(
+        "Use authenticated PostgreSQL with sslmode=verify-full outside Compose",
+      );
+  }
+  return cfg;
 }
